@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="menu-share-removed-2026-12-08-v11">
+<meta name="kandorty-build" content="order-confirmation-2026-12-08-v12">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2435,6 +2435,25 @@ html.kd-product-open body{
 #productModal .kd-detail-heart{position:absolute!important;right:14px!important;left:auto!important;top:12px!important;z-index:60!important;pointer-events:auto!important;width:44px;height:44px;display:grid;place-items:center;background:#fff;border:0;border-radius:50%;font-size:27px;color:#94182f;box-shadow:0 2px 10px #0002;touch-action:manipulation}
 #productModal .modal-head{pointer-events:none}
 </style>
+<style id="kd-order-success-css">
+html.kd-order-success-open{overflow:hidden!important}
+#kdOrderSuccess{position:fixed!important;inset:0!important;z-index:2147483647!important;background:#fff;display:flex;align-items:center;justify-content:center;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:calc(24px + env(safe-area-inset-top,0px)) 18px calc(70px + env(safe-area-inset-bottom,0px));color:#211a1c}
+#kdOrderSuccess[hidden]{display:none!important}
+#kdOrderSuccess .kd-confirm-card{width:100%;max-width:440px;box-sizing:border-box;margin:auto;text-align:center;padding:20px 10px}
+#kdOrderSuccess .kd-confirm-check{width:82px;height:82px;margin:0 auto 19px;border-radius:50%;background:#e8f7ed;color:#16753d;display:grid;place-items:center}
+#kdOrderSuccess .kd-confirm-check svg{width:46px;height:46px}
+#kdOrderSuccess h2{font-size:clamp(22px,6vw,30px);margin:0 0 9px;line-height:1.4}
+#kdOrderSuccess p{font-size:14px;line-height:1.7;color:#655d60;margin:0 0 18px}
+#kdOrderSuccess .kd-confirm-details{border:1px solid #e8dfe1;background:#fcf9fa;border-radius:16px;padding:17px;margin:16px 0;text-align:start}
+#kdOrderSuccess .kd-confirm-code{display:block;direction:ltr;text-align:center;font-size:24px;font-weight:800;letter-spacing:.5px;color:#99132b;margin:8px 0 15px;overflow-wrap:anywhere}
+#kdOrderSuccess .kd-confirm-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #e9e0e2;font-size:14px}
+#kdOrderSuccess .kd-confirm-row b{text-align:end}
+#kdOrderSuccess #kdConfirmReview{padding:10px 12px;color:#81501e;background:#fff7e8;border-radius:10px;margin:10px 0 16px}
+#kdOrderSuccess .kd-confirm-actions{display:grid;gap:9px}
+#kdOrderSuccess .kd-confirm-actions .btn{width:100%;min-height:49px;font-size:16px}
+#kdOrderSuccess #kdConfirmCopy{border:0;background:transparent;color:#99132b;font-size:13px;font-weight:700;cursor:pointer;padding:7px}
+#kdOrderSuccess #kdConfirmCopyStatus{display:block;min-height:18px;color:#16753d;font-size:12px;margin-top:3px}
+</style>
 </head>
 <body>
 <header class="top"><div class="container nav kandorty-menu-header" dir="rtl">
@@ -2888,6 +2907,25 @@ html.kd-product-open body{
 <button id="checkoutOpenBtn" class="btn primary" style="width:100%;margin-top:14px">إتمام الطلب</button>
 </div></div>
 
+<section id="kdOrderSuccess" hidden role="dialog" aria-modal="true" aria-labelledby="kdConfirmTitle" dir="rtl">
+  <div class="kd-confirm-card">
+    <div class="kd-confirm-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg></div>
+    <h2 id="kdConfirmTitle" tabindex="-1">تم تسجيل طلبك بنجاح</h2>
+    <p id="kdConfirmMessage">شكراً لتسوقك من Kandorty</p>
+    <div class="kd-confirm-details">
+      <div id="kdConfirmCodeLabel" style="text-align:center;font-size:14px;color:#655d60">رقم الطلب</div>
+      <strong id="kdConfirmCode" class="kd-confirm-code"></strong>
+      <div style="text-align:center"><button id="kdConfirmCopy" type="button" onclick="copyConfirmedOrderCode()">نسخ رقم الطلب</button><span id="kdConfirmCopyStatus" role="status"></span></div>
+      <div class="kd-confirm-row"><span id="kdConfirmPaymentLabel">طريقة الدفع</span><b id="kdConfirmPayment"></b></div>
+      <div class="kd-confirm-row" id="kdConfirmTotalRow"><span id="kdConfirmTotalLabel">الإجمالي مع التوصيل</span><b id="kdConfirmTotal"></b></div>
+    </div>
+    <p id="kdConfirmReview" hidden></p>
+    <div class="kd-confirm-actions">
+      <button id="kdConfirmHome" class="btn primary" type="button" onclick="finishOrderConfirmation()">حسناً</button>
+      <button id="kdConfirmOrders" class="btn ghost" type="button" onclick="viewConfirmedOrders()">عرض طلباتي</button>
+    </div>
+  </div>
+</section>
 <div id="checkoutModal" class="modal hidden"><div class="modal-card">
 <div class="modal-head"><h2>إتمام الطلب</h2><button class="x" onclick="closeCheckout()">×</button></div>
 <form id="checkoutForm" class="form-grid" novalidate>
@@ -5934,6 +5972,60 @@ $('checkoutForm').onsubmit=e=>{
 };
 $('confirmOrderBtn').onclick=submitCheckoutOrder;
 
+function showOrderConfirmation(order){
+  // Called only by the existing server-confirmed receipt callback, never by a
+  // click, a checkout URL parameter, or unverified local order data.
+  const id=String(order?.id||'');
+  const isCod=order?.payment==='cod';
+  const isPaid=!isCod&&order?.paymentStatus==='paid';
+  if(!/^KD-\d{8}$/.test(id)||(!isCod&&!isPaid))throw Error('order_not_confirmed');
+  const ar=lang==='ar',panel=$('kdOrderSuccess');
+  const set=(key,value)=>{$(key).textContent=value;};
+  panel.dir=ar?'rtl':'ltr';
+  set('kdConfirmTitle',isPaid?(ar?'تم الدفع بنجاح':'Payment successful'):(ar?'تم تسجيل طلبك بنجاح':'Order confirmed'));
+  set('kdConfirmMessage',ar?'شكراً لتسوقك من Kandorty. تم استلام طلبك.':'Thank you for shopping with Kandorty. Your order has been received.');
+  set('kdConfirmCodeLabel',ar?'رقم الطلب':'Order number');
+  set('kdConfirmCode',id);
+  set('kdConfirmCopy',ar?'نسخ رقم الطلب':'Copy order number');
+  set('kdConfirmCopyStatus','');
+  set('kdConfirmPaymentLabel',ar?'حالة الدفع':'Payment status');
+  set('kdConfirmPayment',isPaid?(ar?'تم الدفع بالبطاقة':'Paid by card'):(ar?'الدفع عند الاستلام':'Cash on delivery'));
+  set('kdConfirmTotalLabel',ar?'الإجمالي مع التوصيل':'Total including delivery');
+  const total=order.total;
+  const hasTotal=total!==undefined&&total!==null&&total!==''&&Number.isFinite(Number(total))&&Number(total)>=0;
+  $('kdConfirmTotalRow').hidden=!hasTotal;
+  if(hasTotal)set('kdConfirmTotal',money(Number(total)));
+  const review=order.inventoryStatus==='needs_review';
+  $('kdConfirmReview').hidden=!review;
+  set('kdConfirmReview',review?(ar?'طلبك قيد المراجعة. يرجى التواصل مع المتجر للتأكيد.':'Your order is under review. Please contact the store for confirmation.'):'');
+  set('kdConfirmHome',ar?'حسناً':'OK');
+  set('kdConfirmOrders',ar?'عرض طلباتي':'View my orders');
+  document.documentElement.classList.add('kd-order-success-open');
+  panel.hidden=false;
+  panel.scrollTop=0;
+  $('kdConfirmTitle').focus({preventScroll:true});
+}
+function hideOrderConfirmation(){
+  $('kdOrderSuccess').hidden=true;
+  document.documentElement.classList.remove('kd-order-success-open');
+}
+function finishOrderConfirmation(){
+  hideOrderConfirmation();
+  window.location.replace('/');
+}
+function viewConfirmedOrders(){
+  hideOrderConfirmation();
+  openMyOrders();
+}
+async function copyConfirmedOrderCode(){
+  const code=$('kdConfirmCode').textContent;
+  const ar=lang==='ar';
+  try{
+    if(!navigator.clipboard?.writeText)throw Error('clipboard_unavailable');
+    await navigator.clipboard.writeText(code);
+    $('kdConfirmCopyStatus').textContent=ar?'تم النسخ':'Copied';
+  }catch(_){prompt(ar?'انسخي رقم الطلب:':'Copy your order number:',code);}
+}
 let secureStripePromise;
 function secureStripeFlow(){
   if(!secureStripePromise)secureStripePromise=import('./stripe-release/storefront-integration.mjs?v=verification-20261208').then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
@@ -5941,16 +6033,31 @@ function secureStripeFlow(){
     confirmResume:()=>{checkoutMessage('');return window.confirm(lang==='ar'?'توجد محاولة سابقة ببيانات مختلفة. هل تريدين متابعة الطلب السابق ببياناته الأصلية؟':'A previous checkout already exists with different details. Resume it with its original details?');},
     getTurnstileToken:()=>turnstileToken('0x4AAAAAAFroUm7gBp-V9_Ta'),
     confirmed:order=>{
-      localStorage.setItem('kandorty_last_order_id',order.id);saveCustomerOwnOrders([order,...readCustomerOwnOrders().filter(o=>o.id!==order.id)]);
-      cart=[];saveCart();closeCheckout();
-      alert((lang==='ar'?'تم تسجيل الطلب. رقم الطلب: ':'Order registered: ')+order.id+(order.inventoryStatus==='needs_review'?(lang==='ar'?' — الطلب قيد المراجعة، يرجى التواصل مع المتجر.':' — Under review; please contact the store.') : ''));
+      // The adapter validates the COD receipt or the server's paid card status.
+      // Keep the confirmation visible even if the local UI/cache cleanup fails.
+      showOrderConfirmation(order);
+      try{localStorage.setItem('kandorty_last_order_id',order.id);}catch(_){}
+      saveCustomerOwnOrders([order,...readCustomerOwnOrders().filter(o=>o.id!==order.id)]);
+      cart=[];
+      try{saveCart();}catch(error){console.warn('Confirmed order cart UI cleanup:',error);}
+      closeCheckout();closeCart();
+      if(!$('productModal').classList.contains('hidden')){try{closeProduct();}catch(error){console.warn('Confirmed order product UI cleanup:',error);}}
     }
   })).catch(error=>{secureStripePromise=null;throw error;});
   return secureStripePromise;
 }
 async function completeStripeCheckoutReturn(){
   if(new URLSearchParams(location.search).get('stripe')!=='success')return;
-  try{const r=await (await secureStripeFlow()).finish();if(r.paid){window.location.replace('/');return;}alert(lang==='ar'?'الدفع قيد التأكيد. يرجى التحقق من الطلب لاحقاً.':'Payment confirmation pending. Check your order shortly.');}
+  try{
+    const r=await (await secureStripeFlow()).finish();
+    if(r.paid){
+      // Do not navigate away before the customer acknowledges the receipt.
+      // Remove the return marker only after successful server confirmation.
+      try{const url=new URL(location.href);url.searchParams.delete('stripe');url.searchParams.delete('session_id');history.replaceState(history.state,'',url.href);}catch(_){}
+      return;
+    }
+    alert(lang==='ar'?'الدفع قيد التأكيد. يرجى التحقق من الطلب لاحقاً.':'Payment confirmation pending. Check your order shortly.');
+  }
   catch{alert(lang==='ar'?'تعذر التحقق من الطلب. لا تعيدي الدفع؛ تحققي من الطلب أو تواصلي مع المتجر.':'Unable to verify. Do not pay again; check your order or contact the store.');}
 }
 
