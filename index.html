@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="related-products-photo-scroll-2026-12-08-v3">
+<meta name="kandorty-build" content="discount-share-2026-12-08-v4">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -1871,7 +1871,11 @@ body.kandorty-cart-open #cartBtn{
 .kandorty-search-field .search-icon{font-size:19px;opacity:.66}
 .kandorty-products-heading{display:flex;align-items:center;gap:12px;justify-content:space-between;margin:2px 0 15px}
 .kandorty-products-heading h3{margin:0;font-size:clamp(19px,3vw,26px);scroll-margin-top:135px}
-#kandortyShowAllBtn[hidden]{display:none!important}
+#kandortyShowAllBtn[hidden],#kandortyShareDiscountBtn[hidden]{display:none!important}
+.kd-discount-heading-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#kandortyShareDiscountBtn{display:inline-flex;align-items:center;gap:5px;color:var(--red);font-weight:700;white-space:nowrap}
+#kandortyShareDiscountBtn svg{width:18px;height:18px;flex:none}
+@media(max-width:480px){.kandorty-products-heading{flex-wrap:wrap;gap:7px}.kd-discount-heading-actions .btn{font-size:13px;padding:9px 10px}}
 .kandorty-discount-badge{position:absolute;top:10px;right:10px;z-index:3;padding:7px 10px;background:#b40018;color:#fff;border-radius:999px;font-weight:800;font-size:12px;box-shadow:0 3px 12px #0003}
 #kandortyDiscountFab{position:fixed;left:14px;bottom:104px;right:auto;z-index:92;border:2px solid #fff;border-radius:999px;background:#b40018;color:#fff;padding:13px 17px;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:800;box-shadow:0 6px 22px #64001559;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;max-width:calc(100vw - 24px)}
 #kandortyDiscountFab:active{cursor:grabbing}
@@ -2466,7 +2470,7 @@ html.kd-product-open body{
  <label class="kandorty-search-field" for="search"><span class="search-icon" aria-hidden="true">⌕</span><input id="search" type="search" placeholder="ابحثي عن منتج بالاسم أو الكود" aria-label="البحث عن المنتجات" autocomplete="off"></label>
  <button class="btn ghost" type="button" id="clearBtn" data-ar="مسح" data-en="Clear">مسح</button>
 </div>
-<div class="kandorty-products-heading"><h3 id="kandortyProductsTitle" aria-live="polite">جميع المنتجات</h3><button id="kandortyShowAllBtn" class="btn ghost" type="button" hidden data-ar="عرض المنتجات العادية" data-en="Regular products">عرض المنتجات العادية</button></div>
+<div class="kandorty-products-heading"><h3 id="kandortyProductsTitle" aria-live="polite">جميع المنتجات</h3><div class="kd-discount-heading-actions"><button id="kandortyShareDiscountBtn" class="btn ghost" type="button" hidden aria-label="مشاركة التخفيضات"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m0 0 4 4m-4-4L8 7"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg><span data-ar="مشاركة" data-en="Share">مشاركة</span></button><button id="kandortyShowAllBtn" class="btn ghost" type="button" hidden data-ar="عرض المنتجات العادية" data-en="Regular products">عرض المنتجات العادية</button></div></div>
 <div id="products" class="products"></div>
 </div></section>
 
@@ -2926,7 +2930,8 @@ const ADMIN_EMAIL='aliyajan200011@gmail.com';
 <script>
 const DB_KEY='kandorty_products_v2';
 let lang=(localStorage.getItem('kandorty_lang_v1')==='en'?'en':'ar'), currentCat='all', pendingImages=[], pendingImageFiles=[], pendingImagePaths=[], products=[];
-let kandortyDiscountView=false;
+const kdInitialDiscountLink=new URLSearchParams(location.search).get('sale')==='1';
+let kandortyDiscountView=kdInitialDiscountLink;
 const $=id=>document.getElementById(id);
 function makeFastProductCache(list){
   // Keep all lightweight URL images in cache. For large data: images, keep only
@@ -3352,8 +3357,37 @@ function kandortyIsDiscountProduct(p){
   const original=Number(p?.price), sale=Number(p?.salePrice);
   return Number.isFinite(original) && Number.isFinite(sale) && original>0 && sale>0 && sale<original;
 }
+function kdDiscountShareUrl(){
+  return 'https://kandorty.online/?sale=1#products';
+}
+function kdSyncDiscountUrl(enabled){
+  try{
+    const url=new URL(location.href);
+    if(enabled){
+      url.searchParams.set('sale','1');
+      url.searchParams.delete('category');
+      url.hash='products';
+    }else{
+      url.searchParams.delete('sale');
+    }
+    history.replaceState(history.state,'',url.href);
+  }catch(_){}
+}
+async function kdShareDiscount(){
+  const url=kdDiscountShareUrl();
+  const title=lang==='ar'?'تخفيضات Kandorty':'Kandorty Sale';
+  const text=lang==='ar'?'شاهدي جميع التخفيضات في متجر Kandorty':'Shop all Kandorty sale products';
+  try{
+    if(typeof navigator.share==='function'){await navigator.share({title,text,url});return;}
+  }catch(error){if(error?.name==='AbortError')return;}
+  try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);alert(lang==='ar'?'تم نسخ رابط التخفيضات.':'Sale link copied.');return;}
+  }catch(_){}
+  prompt(lang==='ar'?'انسخي رابط التخفيضات لمشاركته:':'Copy the sale link to share:',url);
+}
 function kandortySetDiscountView(enabled){
   kandortyDiscountView=!!enabled;
+  kdSyncDiscountUrl(kandortyDiscountView);
   currentCat='all';
   document.querySelectorAll('#categoryCardsGrid .cat').forEach(btn=>btn.classList.remove('active'));
   if($('search'))$('search').value='';
@@ -3383,6 +3417,11 @@ function render(){
   if(returnBtn){
     returnBtn.hidden=!kandortyDiscountView;
     returnBtn.textContent=lang==='ar'?'عرض المنتجات العادية':'Regular products';
+  }
+  const shareDiscount=$('kandortyShareDiscountBtn');
+  if(shareDiscount){
+    shareDiscount.hidden=!kandortyDiscountView;
+    shareDiscount.setAttribute('aria-label',lang==='ar'?'مشاركة التخفيضات':'Share sale');
   }
   const fab=$('kandortyDiscountFab');
   if(fab){
@@ -7796,6 +7835,7 @@ let categoryCards=readCategoryCardsCache();
 // position. This also works for any new category up to the 15-card limit.
 let pendingSharedCategoryId=(()=>{
   try{
+    if(kdInitialDiscountLink)return '';
     const value=new URLSearchParams(location.search).get('category');
     return value&&/^[a-z0-9_-]{1,80}$/i.test(value)?value.toLowerCase():'';
   }catch(_){return '';}
@@ -7866,6 +7906,7 @@ function chooseCategoryFilter(button,id){
   if(button)button.classList.add('active');
   currentCat=normalizeCategoryValue(id);
   kandortyDiscountView=false;
+  kdSyncDiscountUrl(false);
   render();
   const productsEl=document.getElementById('products');
   if(productsEl)setTimeout(()=>productsEl.scrollIntoView({behavior:'smooth',block:'start'}),20);
@@ -8924,6 +8965,14 @@ async function cancelOrderFromMyOrders(orderId,button){
   const fab=document.getElementById('kandortyDiscountFab');
   const back=document.getElementById('kandortyShowAllBtn');
   if(back)back.addEventListener('click',()=>kandortySetDiscountView(false));
+  document.getElementById('kandortyShareDiscountBtn')?.addEventListener('click',kdShareDiscount);
+  if(kdInitialDiscountLink){
+    const scrollToSale=()=>{
+      if(kandortyDiscountView)document.getElementById('kandortyProductsTitle')?.scrollIntoView({behavior:'auto',block:'start'});
+    };
+    requestAnimationFrame(scrollToSale);
+    if(document.readyState!=='complete')window.addEventListener('load',scrollToSale,{once:true});
+  }
   if(!fab)return;
   let drag=null,ignoreClick=false;
   fab.addEventListener('pointerdown',event=>{
