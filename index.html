@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="spark-8-images-firestore-2026-08-09">
+<meta name="kandorty-build" content="related-products-scroll-2026-12-07-v2">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2364,7 +2364,13 @@ html.kd-product-open body{
 }
 </style>
 <style id="kandorty-related-products">
-#productModal .modal-card{overflow-y:auto!important;overflow-x:hidden!important;touch-action:pan-y!important}
+#productModal .modal-card{overflow-y:auto!important;overflow-x:hidden!important;touch-action:pan-y!important;overscroll-behavior:contain!important;-webkit-overflow-scrolling:touch;min-height:0!important}
+#productModal #kandortyProductPurchasePanel{position:relative!important;bottom:auto!important}
+@media(max-width:700px){
+  #productModal{position:fixed!important;inset:0!important;height:100dvh!important;min-height:0!important;overflow:hidden!important;grid-template-rows:minmax(0,1fr)!important}
+  #productModal .modal-card{height:calc(100dvh - var(--kd-product-bottom-safe,58px))!important;max-height:calc(100dvh - var(--kd-product-bottom-safe,58px))!important;min-height:0!important;overflow-y:auto!important;align-self:start!important}
+}
+#productModal .modal-card > #kdRelatedProducts{position:relative!important;clear:both;min-height:0;flex:none}
 #productModal{touch-action:pan-y!important}
 #productModal #modalGallery,#productModal .product-gallery-stage,#productModal #modalMainImage{touch-action:pan-y!important}
 #productModal #kdRelatedProducts[hidden]{display:none!important}
@@ -4051,10 +4057,14 @@ function unlockProductBackground(){
 function selectRelatedProducts(p, inventory){
   if(!p || p.active===false)return [];
   const category=getProductCategoryKey(p);
-  if(!category || category==='all')return [];
   const sale=kandortyIsDiscountProduct(p);
-  return inventory.filter(x=>x.active!==false && String(x.id)!==String(p.id) &&
-    getProductCategoryKey(x)===category && kandortyIsDiscountProduct(x)===sale)
+  const candidates=inventory.filter(x=>x.active!==false && String(x.id)!==String(p.id) &&
+    kandortyIsDiscountProduct(x)===sale);
+  const sameCategory=x=>!!category && category!=='all' && getProductCategoryKey(x)===category;
+  const related=candidates.filter(sameCategory);
+  // If the category has no other product, show other products from the
+  // same regular/sale catalog rather than hiding the whole section.
+  return (related.length?related:candidates)
     .sort((a,b)=>Number(isSoldOut(a))-Number(isSoldOut(b)));
 }
 function renderRelatedProducts(){
@@ -4063,7 +4073,11 @@ function renderRelatedProducts(){
   const p=products.find(x=>x.id===currentProductId);
   const list=selectRelatedProducts(p,products);
   section.hidden=!list.length;
-  $('kdRelatedHeading').textContent=lang==='ar'?'منتجات مشابهة':'Related products';
+  const category=p&&getProductCategoryKey(p);
+  const similar=!!category&&category!=='all'&&list.some(x=>getProductCategoryKey(x)===category);
+  $('kdRelatedHeading').textContent=similar
+    ?(lang==='ar'?'منتجات مشابهة':'Related products')
+    :(lang==='ar'?'منتجات أخرى':'Other products');
   const html=list.map(x=>{
     const image=x.images?.[0],sale=kandortyIsDiscountProduct(x);
     const photo=image
@@ -8618,7 +8632,8 @@ function scheduleProductDotsPosition(){
    if(fullscreen&&kandortyImageZoom>1.01){active=false;drag=false;return;}
     if(!active||e.touches.length!==1)return;
    const x=e.touches[0].clientX-startX,y=e.touches[0].clientY-startY;
-   if(!drag&&(Math.abs(x)<3||Math.abs(y)>Math.abs(x)))return;
+   if(!fullscreen&&!drag&&Math.abs(y)>8&&Math.abs(y)>Math.abs(x)){active=false;return;}
+    if(!drag&&(Math.abs(x)<3||Math.abs(y)>Math.abs(x)))return;
    if(!drag&&mediaCount()<2)return;
    drag=true;e.preventDefault();e.stopImmediatePropagation();
    const d=x<0?1:-1;if(d!==dir)adjacent(d);
