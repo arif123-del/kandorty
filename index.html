@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="favorites-visitors-2026-12-08-v10">
+<meta name="kandorty-build" content="menu-share-removed-2026-12-08-v11">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2461,7 +2461,6 @@ html.kd-product-open body{
 <button class="btn ghost" type="button" id="kandortyMenuCartBtn" hidden><span class="nav-icon">🛒</span><span data-ar="السلة" data-en="Cart">السلة</span><span id="kandortyMenuCartCount" class="header-count">0</span></button>
 <div id="cartFloatingGroup" style="display:none"><button class="btn ghost" id="cartBtn"><span class="nav-icon">🛒</span><span>السلة</span> <span id="cartCount" class="header-count">0</span></button><span id="cartCustomNote" hidden></span></div>
 <button class="btn ghost" id="langBtn"><span class="nav-icon">🌐</span><span>EN</span></button>
-<button class="btn ghost" type="button" id="kandortyMenuShareBtn"><span class="nav-icon">↗</span><span data-ar="مشاركة" data-en="Share">مشاركة</span></button>
 <button class="btn ghost" id="adminBtn" style="display:none">الإدارة <span id="newOrderHeaderCount" class="header-count" style="display:none">0</span></button>
 
 </div></div></header>
@@ -9050,12 +9049,6 @@ async function cancelOrderFromMyOrders(orderId,button){
     if(!menu.hidden&&!menu.contains(e.target)&&!toggle.contains(e.target))setOpen(false);
   });
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!menu.hidden){setOpen(false);toggle.focus();}});
-  const share=document.getElementById('kandortyMenuShareBtn');
-  if(share)share.addEventListener('click',function(){
-    const realShare=document.getElementById('shareSiteBtn');
-    if(realShare)realShare.click();
-    else if(typeof shareSite==='function')shareSite();
-  });
   const cartShortcut=document.getElementById('kandortyMenuCartBtn');
   const count=document.getElementById('cartCount');
   const shortcutCount=document.getElementById('kandortyMenuCartCount');
