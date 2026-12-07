@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="order-confirmation-2026-12-08-v12">
+<meta name="kandorty-build" content="my-orders-search-2026-12-08-v13">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2454,6 +2454,17 @@ html.kd-order-success-open{overflow:hidden!important}
 #kdOrderSuccess #kdConfirmCopy{border:0;background:transparent;color:#99132b;font-size:13px;font-weight:700;cursor:pointer;padding:7px}
 #kdOrderSuccess #kdConfirmCopyStatus{display:block;min-height:18px;color:#16753d;font-size:12px;margin-top:3px}
 </style>
+<style id="kd-my-orders-search-style">
+#myOrdersModal .kd-order-search{border:1px solid #eadfe2;background:#fcf9fa;padding:13px;border-radius:15px;margin:4px 0 14px;display:grid;gap:10px}
+#myOrdersModal .kd-order-search h3{margin:0;font-size:16px}
+#myOrdersModal .kd-order-search label{font-size:13px;font-weight:700;color:#624c53;display:block;margin-bottom:5px}
+#myOrdersModal .kd-order-search-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:stretch}
+#myOrdersModal .kd-order-search input{min-width:0;width:100%;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid #ded2d6;border-radius:10px;background:white;direction:ltr;text-align:start;color:#171214}
+#myOrdersModal .kd-order-search-row .btn{padding:9px 13px;white-space:nowrap}
+#myOrdersModal .kd-order-search p{font-size:12px;line-height:1.6;margin:0;color:#78666b}
+#myOrdersModal #kdOrderLookupStatus{font-size:13px;line-height:1.6;min-height:0;overflow-wrap:anywhere}
+#myOrdersModal .kd-order-found-summary{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:13px;padding:0 3px 10px;color:#624c53}
+</style>
 </head>
 <body>
 <header class="top"><div class="container nav kandorty-menu-header" dir="rtl">
@@ -2867,6 +2878,20 @@ html.kd-order-success-open{overflow:hidden!important}
 
 <div id="myOrdersModal" class="modal hidden" dir="rtl"><div class="modal-card my-orders-card">
   <div class="modal-head"><h2>📦 طلباتي</h2><button class="x" type="button" onclick="closeMyOrders()" aria-label="إغلاق">×</button></div>
+  <div class="kd-order-search">
+    <h3 data-ar="البحث عن طلباتي" data-en="Find my orders">البحث عن طلباتي</h3>
+    <form id="kdOrderPhoneSearchForm">
+      <label for="kdOrderLookupPhone" data-ar="رقم الهاتف المستخدم في الطلب" data-en="Phone number used for the order">رقم الهاتف المستخدم في الطلب</label>
+      <div class="kd-order-search-row"><input id="kdOrderLookupPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" placeholder="+971 50 123 4567"><button id="kdOrderPhoneSearchBtn" class="btn primary" type="submit" data-ar="بحث" data-en="Search">بحث</button></div>
+    </form>
+    <form id="kdOrderCodeSearchForm">
+      <label for="kdOrderLookupCode" data-ar="أو رقم الطلب" data-en="Or order number">أو رقم الطلب</label>
+      <div class="kd-order-search-row"><input id="kdOrderLookupCode" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" maxlength="20" placeholder="KD-12345678"><button id="kdOrderCodeSearchBtn" class="btn ghost" type="submit" data-ar="بحث" data-en="Search">بحث</button></div>
+    </form>
+    <p id="kdOrderLookupHelp" data-ar="لحماية خصوصيتك، قد يُطلب التحقق من رقم الهاتف عبر رسالة SMS." data-en="For your privacy, SMS phone verification may be required.">لحماية خصوصيتك، قد يُطلب التحقق من رقم الهاتف عبر رسالة SMS.</p>
+    <div id="kdOrderLookupStatus" role="status" aria-live="polite"></div>
+    <button id="kdOrderLookupReset" class="btn ghost" type="button" hidden data-ar="عرض كل طلباتي" data-en="Show all my orders">عرض كل طلباتي</button>
+  </div>
   <div id="myOrdersInfo" class="notice hidden" role="alert"></div>
   <div id="myOrdersList" class="my-orders-list" aria-live="polite"></div>
 </div></div>
@@ -7396,6 +7421,7 @@ function continueCustomerAsGuest(){
 }
 
 async function openCustomerPhoneAuth(){
+  customerPhoneConfirmation=null;
   $('customerPhoneAuthStatus').textContent='';
   $('customerOtpStep').classList.add('hidden');
   $('customerOtpCode').value='';
@@ -7409,9 +7435,15 @@ async function openCustomerPhoneAuth(){
   }
 }
 
-function closeCustomerPhoneAuth(){
+function closeCustomerPhoneAuth(returnToOrders=true){
   $('customerPhoneAuthModal').classList.add('hidden');
   clearCustomerRecaptcha();
+  if(returnToOrders&&myOrdersReturnAfterLogin){
+    myOrdersReturnAfterLogin=false;
+    kdOrderLookupPending=null;
+    openMyOrders();
+    kdSetLookupStatus(lang==='ar'?'تم إلغاء التحقق. يمكنك البحث مرة أخرى.':'Verification cancelled. You can search again.',true);
+  }
 }
 
 async function sendCustomerPhoneCode(){
@@ -7466,10 +7498,13 @@ async function verifyCustomerPhoneCode(){
   try{
     const result=await customerPhoneConfirmation.confirm(code);
     await hydrateCustomerAccount(result.user);
-    closeCustomerPhoneAuth();
+    closeCustomerPhoneAuth(false);
     if(myOrdersReturnAfterLogin){
       myOrdersReturnAfterLogin=false;
+      const pending=kdOrderLookupPending;
+      kdOrderLookupPending=null;
       openMyOrders();
+      if(pending)runMyOrdersLookup(pending.mode,true,pending);
     }else{
       openCustomerProfileModal();
     }
@@ -8958,8 +8993,111 @@ function scheduleProductDotsPosition(){
 // phone-number lookup; receipts come from this browser or the signed-in account.
 let myOrdersReturnAfterLogin=false;
 let myOrdersRefreshSeq=0;
-function closeMyOrders(){
+let kdOrderLookupPending=null,kdOrderLookupState=null,kdOrderLookupSeq=0;
+function kdLookupDigits(raw){
+  return String(raw??'').trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[\u200e\u200f\u061c]/g,'');
+}
+function kdNormalizeLookupPhone(raw){
+  const s=kdLookupDigits(raw);
+  if(!/^[+0-9(). \-]+$/.test(s)||s.length>40)return '';
+  const d=s.replace(/\D/g,'');
+  const p=s.startsWith('+')?'+'+d:d.startsWith('00')?'+'+d.slice(2):/^05\d{8}$/.test(d)?'+971'+d.slice(1):'+'+d;
+  return /^\+[1-9]\d{6,14}$/.test(p)?p:'';
+}
+function kdNormalizeLookupCode(raw){
+  const s=kdLookupDigits(raw).toUpperCase().replace(/\s/g,'').replace(/^KD[-–—]?/,'');
+  return /^\d{4,12}$/.test(s)?'KD-'+s:'';
+}
+function kdSetLookupStatus(message,error=false){
+  const el=$('kdOrderLookupStatus');
+  if(el){el.textContent=message||'';el.style.color=error?'#b40018':'#16733b';}
+}
+function kdLookupBusy(busy){
+  for(const id of ['kdOrderPhoneSearchBtn','kdOrderCodeSearchBtn'])if($(id))$(id).disabled=busy;
+}
+function kdResetOrderLookup(){
+  kdOrderLookupSeq++;
+  kdOrderLookupState=null;kdOrderLookupPending=null;
+  kdLookupBusy(false);kdSetLookupStatus('');
+  if($('kdOrderLookupReset'))$('kdOrderLookupReset').hidden=true;
+  if($('kdOrderLookupCode'))$('kdOrderLookupCode').value='';
+  renderMyOrders();
+}
+function kdShowLookupResults(rows,mode,uid=null,limited=false){
+  kdOrderLookupState={orders:rows,mode,uid};
+  $('kdOrderLookupReset').hidden=false;
+  renderMyOrders();
+  kdSetLookupStatus(rows.length?(lang==='ar'?'تم العثور على '+rows.length+' طلب'+(limited?' (نتائج محدودة)':''):'Found '+rows.length+' order(s)'+(limited?' (limited results)':'')):(lang==='ar'?'لم يتم العثور على طلب مطابق. تأكدي من الرقم المستخدم عند الشراء.':'No matching order found. Check the number used at checkout.'));
+}
+function kdRequestLookupVerification(pending){
+  kdOrderLookupPending=pending;
+  myOrdersReturnAfterLogin=true;
   myOrdersRefreshSeq++;
+  $('myOrdersModal').classList.add('hidden');
+  openCustomerPhoneAuth();
+  $('customerLoginPhone').value=pending.phone;
+  $('customerPhoneAuthStatus').textContent=lang==='ar'?'تحققي من رقم الهاتف المستخدم في الطلب لعرض طلباتك.':'Verify the phone used at checkout to view your orders.';
+}
+async function runMyOrdersLookup(mode,afterAuth=false,saved=null){
+  const seq=++kdOrderLookupSeq,ar=lang==='ar';
+  const raw=String(saved?.raw??$('kdOrderLookupPhone')?.value??'').trim();
+  const rawCode=saved?.code??$('kdOrderLookupCode')?.value??'';
+  const code=mode==='code'?kdNormalizeLookupCode(rawCode):'';
+  if(mode==='code'&&!code){kdSetLookupStatus(ar?'أدخلي رقم الطلب الصحيح، مثل KD-12345678.':'Enter a valid order number, such as KD-12345678.',true);$('kdOrderLookupCode').focus();return;}
+  const user=auth.currentUser;
+  const verified=kdNormalizeLookupPhone(user?.phoneNumber);
+  const phone=kdNormalizeLookupPhone(raw||verified);
+  if((mode==='phone'||raw)&&!phone){kdSetLookupStatus(ar?'أدخلي رقم الهاتف الصحيح مع رمز الدولة.':'Enter a valid phone number with country code.',true);$('kdOrderLookupPhone').focus();return;}
+  kdLookupBusy(true);
+  kdSetLookupStatus(ar?'جارٍ البحث...':'Searching...');
+  try{
+    // A receipt on this device is sufficient for code search; never reveal a
+    // different device's order merely from a guessable public order number.
+    if(mode==='code'&&!raw){
+      const local=readCustomerOwnOrders().find(o=>String(o.id).toUpperCase()===code);
+      if(local){
+        let order=local;
+        try{const secure=await secureStripeFlow();if(secure.ownsReceipt(code))order={...local,...await secure.track(code)};}catch(_){}
+        if(seq===kdOrderLookupSeq)kdShowLookupResults([order],mode);
+        return;
+      }
+      try{
+        const secure=await secureStripeFlow();
+        if(secure.ownsReceipt(code)){
+          const order=await secure.track(code);
+          if(seq===kdOrderLookupSeq)kdShowLookupResults([order],mode);
+          return;
+        }
+      }catch(_){}
+    }
+    if(seq!==kdOrderLookupSeq)return;
+    if(!phone){
+      kdSetLookupStatus(ar?'للعثور على طلب من جهاز آخر، أدخلي رقم الهاتف المستخدم في الطلب للتحقق.':'To find an order on another device, enter the checkout phone number for verification.',true);
+      $('kdOrderLookupPhone').focus();return;
+    }
+    const pending={mode,code,phone,raw:raw||phone};
+    if(!user||verified!==phone){
+      kdRequestLookupVerification(pending);return;
+    }
+    const token=await user.getIdToken();
+    const response=await fetch('https://kandorty-stripe-release.aliyajan200011.workers.dev/customer/orders/lookup',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({phone:raw||phone,orderId:code}),cache:'no-store'});
+    if(seq!==kdOrderLookupSeq||auth.currentUser?.uid!==user.uid)return;
+    if(response.status===401&&!afterAuth){kdRequestLookupVerification(pending);return;}
+    if(!response.ok)throw Error(response.status===401?'phone_verification_required':'lookup_unavailable');
+    const data=await response.json();
+    if(!Array.isArray(data.orders))throw Error('lookup_unavailable');
+    const rows=data.orders.filter(o=>/^KD-\d{4,12}$/.test(String(o?.id||''))&&(!code||o.id===code));
+    kdShowLookupResults(rows,mode,user.uid,!!data.limited);
+  }catch(error){
+    if(seq===kdOrderLookupSeq)kdSetLookupStatus(error.message==='phone_verification_required'?(ar?'تعذر التحقق من الهاتف. أعيدي البحث للتحقق مجدداً.':'Phone verification failed. Search again to verify.'):(ar?'تعذر البحث الآن. حاولي مرة أخرى.':'Search is unavailable. Try again.'),true);
+  }finally{if(seq===kdOrderLookupSeq)kdLookupBusy(false);}
+}
+function closeMyOrders(){
+  myOrdersRefreshSeq++;kdOrderLookupSeq++;
+  kdOrderLookupState=null;kdOrderLookupPending=null;
+  kdLookupBusy(false);kdSetLookupStatus('');
+  if($('kdOrderLookupReset'))$('kdOrderLookupReset').hidden=true;
+  if($('kdOrderLookupCode'))$('kdOrderLookupCode').value='';
   const el=document.getElementById('myOrdersModal');
   if(el)el.classList.add('hidden');
 }
@@ -8968,20 +9106,27 @@ function renderMyOrders(){
   const info=document.getElementById('myOrdersInfo');
   if(!listEl||!info)return;
   recoverLastCustomerReceipt();
-  const orders=customerVisibleOrders().map(effectiveOrderView);
+  if(kdOrderLookupState?.uid&&auth.currentUser?.uid!==kdOrderLookupState.uid){
+    kdOrderLookupState=null;
+    $('kdOrderLookupReset').hidden=true;
+    kdSetLookupStatus('');
+  }
+  const orders=(kdOrderLookupState?kdOrderLookupState.orders:customerVisibleOrders()).map(effectiveOrderView);
+  const ownCodes=new Set(readCustomerOwnOrders().map(o=>String(o.id)));
   // Group purchased products by their original order so every order code is visible.
   const purchasedOrders=orders.map(order=>({
     code:String(order.id||'').trim(),
-    canRequestCancel:order.status==='new'&&!order.customerEdit?.cancelRequestedAt&&!order.cancellationLockedAt,
+    status:order.status||'new',total:order.total,
+    canRequestCancel:(!kdOrderLookupState||ownCodes.has(String(order.id)))&&order.status==='new'&&!order.customerEdit?.cancelRequestedAt&&!order.cancellationLockedAt,
     items:(Array.isArray(order.items)?order.items:[]).map(item=>({
       item,qty:Math.floor(Number(item.qty)||0)
     })).filter(row=>row.qty>0)
-  })).filter(order=>order.items.length>0);
+  })).filter(order=>kdOrderLookupState||order.items.length>0);
   info.textContent=myOrdersCloudLoadFailed&&customerAuthUser?.uid
     ?'تعذّر تحديث مشتريات الحساب، تُعرض المشتريات المحفوظة فقط.':'';
   info.classList.toggle('hidden',!info.textContent);
   if(!purchasedOrders.length){
-    listEl.innerHTML='<div class="empty">لا توجد منتجات تم شراؤها بعد.</div>';
+    listEl.innerHTML=kdOrderLookupState?'<div class="empty">'+(lang==='ar'?'لا توجد طلبات مطابقة.':'No matching orders.')+'</div>':'<div class="empty">لا توجد منتجات تم شراؤها بعد.</div>';
     return;
   }
   listEl.innerHTML=purchasedOrders.map(order=>{
@@ -9002,6 +9147,7 @@ function renderMyOrders(){
     }).join('');
     return `<section class="my-purchased-order" dir="rtl">
       <div class="my-purchased-order-code">رقم الطلب: <b dir="ltr">${code||'—'}</b></div>
+      <div class="kd-order-found-summary"><span>${esc(statusText(order.status))}</span>${order.total!==undefined&&Number.isFinite(Number(order.total))?'<b>'+moneyHtml(Number(order.total))+'</b>':''}</div>
       ${!order.canRequestCancel&&orders.some(o=>String(o.id)===order.code&&o.status==='cancelled')?'<div style="color:#991b1b;font-weight:800;padding:4px 3px">✅ تم إلغاء طلبك بنجاح</div>':''}
       ${itemsHtml}
       ${order.canRequestCancel?`<button type="button" class="btn ghost my-order-cancel-link" data-order-code="${code}" style="width:100%;margin-top:9px;color:#991b1b;border-color:#dc2626">إلغاء الطلب</button>`:''}
@@ -9124,6 +9270,14 @@ async function cancelOrderFromMyOrders(orderId,button){
   const modal=document.getElementById('myOrdersModal');
   if(!btn||!modal)return;
   btn.addEventListener('click',openMyOrders);
+  $('kdOrderPhoneSearchForm')?.addEventListener('submit',e=>{e.preventDefault();runMyOrdersLookup('phone');});
+  $('kdOrderCodeSearchForm')?.addEventListener('submit',e=>{e.preventDefault();runMyOrdersLookup('code');});
+  $('kdOrderLookupReset')?.addEventListener('click',kdResetOrderLookup);
+  auth.onAuthStateChanged(user=>{
+    if(kdOrderLookupState?.uid&&kdOrderLookupState.uid!==user?.uid){
+      kdResetOrderLookup();
+    }
+  });
   const list=document.getElementById('myOrdersList');
   list?.addEventListener('click',event=>{
     const button=event.target.closest('.my-order-cancel-link');
