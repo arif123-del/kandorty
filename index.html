@@ -2363,6 +2363,25 @@ html.kd-product-open body{
   #categoryCardsGrid .kd-category-share-btn svg{width:16px;height:16px}
 }
 </style>
+<style id="kandorty-related-products">
+#productModal .modal-card{overflow-y:auto!important;overflow-x:hidden!important;touch-action:pan-y!important}
+#productModal{touch-action:pan-y!important}
+#productModal #modalGallery,#productModal .product-gallery-stage,#productModal #modalMainImage{touch-action:pan-y!important}
+#productModal #kdRelatedProducts[hidden]{display:none!important}
+#productModal #kdRelatedProducts{margin:14px 0 0;padding:16px 14px 22px;border-top:1px solid #eadfe1;background:#fff;touch-action:pan-y}
+#productModal #kdRelatedHeading{font-size:18px;line-height:1.4;margin:0 0 12px;color:#171214}
+#productModal #kdRelatedGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+#productModal .kd-related-card{display:block;width:100%;min-width:0;padding:0;background:#fff;border:1px solid #eadfe1;border-radius:12px;overflow:hidden;text-align:start;color:#171214;cursor:pointer;touch-action:pan-y}
+#productModal .kd-related-card:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+#productModal .kd-related-card img{display:block;width:100%;height:auto;object-fit:contain;background:#fff}
+#productModal .kd-related-no-photo{display:grid;place-items:center;aspect-ratio:3/4;background:#f5f2f3;color:#71666a;font-size:12px}
+#productModal .kd-related-info{display:grid;gap:4px;padding:9px;overflow-wrap:anywhere}
+#productModal .kd-related-name{font-size:14px;font-weight:700}
+#productModal .kd-related-code,#productModal .kd-related-sold{font-size:12px;color:#71666a}
+#productModal .kd-related-price{font-size:15px;font-weight:700;color:var(--red)}
+#productModal .kd-related-price del{font-size:11px;font-weight:400;color:#71666a;margin-inline-start:4px}
+@media(max-width:700px){#productModal #kdRelatedGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
 </head>
 <body>
 <header class="top"><div class="container nav kandorty-menu-header" dir="rtl">
@@ -2466,6 +2485,10 @@ html.kd-product-open body{
 <p id="modalCode"></p><div id="modalPublicDescription" class="public-product-description" hidden></div><div id="modalPrice" class="price"></div>
 <div id="modalSelectedVariant" style="margin:10px 0 8px;font-size:13px;font-weight:700;color:#666"></div>
 <button id="modalAddSelectedBtn" class="btn primary" type="button" style="width:100%;margin-top:8px" onclick="addSelectedProductToCart()">أضيفي هذا اللون للسلة</button>
+</section>
+<section id="kdRelatedProducts" hidden aria-labelledby="kdRelatedHeading">
+  <h3 id="kdRelatedHeading">منتجات مشابهة</h3>
+  <div id="kdRelatedGrid"></div>
 </section>
 </div></div>
 
@@ -3325,6 +3348,7 @@ function kandortySetDiscountView(enabled){
   $('kandortyProductsTitle')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function render(){
+  renderRelatedProducts();
   const q=(($('search')?.value)||'').trim().toLowerCase();
   const selectedCategory=normalizeCategoryValue(currentCat);
   // IMPORTANT: make the sale/regular split BEFORE category fallback or searching.
@@ -4022,6 +4046,49 @@ function unlockProductBackground(){
   document.documentElement.style.removeProperty('--kd-page-lock-top');
   window.scrollTo({left:saved.x,top:saved.y,behavior:'instant'});
 }
+// Related products use the same category and the same regular/sale partition
+// as the opened product. Never expose inactive products or duplicate the current item.
+function selectRelatedProducts(p, inventory){
+  if(!p || p.active===false)return [];
+  const category=getProductCategoryKey(p);
+  if(!category || category==='all')return [];
+  const sale=kandortyIsDiscountProduct(p);
+  return inventory.filter(x=>x.active!==false && String(x.id)!==String(p.id) &&
+    getProductCategoryKey(x)===category && kandortyIsDiscountProduct(x)===sale)
+    .sort((a,b)=>Number(isSoldOut(a))-Number(isSoldOut(b)));
+}
+function renderRelatedProducts(){
+  const modal=$('productModal'),section=$('kdRelatedProducts'),grid=$('kdRelatedGrid');
+  if(!modal||!section||!grid||modal.classList.contains('hidden'))return;
+  const p=products.find(x=>x.id===currentProductId);
+  const list=selectRelatedProducts(p,products);
+  section.hidden=!list.length;
+  $('kdRelatedHeading').textContent=lang==='ar'?'منتجات مشابهة':'Related products';
+  const html=list.map(x=>{
+    const image=x.images?.[0],sale=kandortyIsDiscountProduct(x);
+    const photo=image
+      ? '<img src="'+esc(productPhotoPreview(image,480))+'" alt="" loading="lazy" decoding="async">'
+      : '<span class="kd-related-no-photo">'+(lang==='ar'?'لا توجد صورة':'No image')+'</span>';
+    const price=moneyHtml(sale?x.salePrice:x.price);
+    return '<button type="button" class="kd-related-card" data-related-id="'+esc(x.id)+'">'+photo+
+      '<span class="kd-related-info"><span class="kd-related-name">'+esc(displayProductName(x))+'</span>'+
+      '<span class="kd-related-code">'+esc(publicProductCode(x))+'</span>'+
+      '<span class="kd-related-price">'+price+(sale?'<del>'+moneyHtml(x.price)+'</del>':'')+'</span>'+
+      (isSoldOut(x)?'<span class="kd-related-sold">'+esc(unavailableLabel(x))+'</span>':'')+
+      '</span></button>';
+  }).join('');
+  if(grid._kdRelatedHtml!==html){grid.innerHTML=html;grid._kdRelatedHtml=html;}
+}
+$('kdRelatedGrid').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-related-id]');
+  if(!button)return;
+  const current=products.find(x=>x.id===currentProductId);
+  const target=selectRelatedProducts(current,products).find(x=>String(x.id)===button.dataset.relatedId);
+  if(!target)return;
+  $('modalProductVideo')?.pause();
+  openProduct(target.id);
+});
+
 function openProduct(id){
   const p=products.find(x=>x.id===id);
   if(!p)return;
@@ -4029,7 +4096,8 @@ function openProduct(id){
   resetDetailPhoto();
   currentProductId=id;
   const card=Array.from($('products').children).find(el=>el.dataset.productId===String(id));
-  const cardPhoto=card?.querySelector('.card-image-wrap > img');
+  const relatedCard=Array.from($('kdRelatedGrid').children).find(el=>el.dataset.relatedId===String(id));
+  const cardPhoto=relatedCard?.querySelector('img')||card?.querySelector('.card-image-wrap > img');
   if(cardPhoto?.complete&&cardPhoto.naturalWidth>0){
     kdOpeningCardPhoto={original:p.images?.[0],url:cardPhoto.currentSrc||cardPhoto.src,width:cardPhoto.naturalWidth,height:cardPhoto.naturalHeight};
   }
@@ -4044,6 +4112,7 @@ function openProduct(id){
   lockProductBackground();
   $('productModal').classList.remove('hidden');
   renderProductGallery();
+  renderRelatedProducts();
 
 
   // The fast-start cache may contain only the first large embedded image.
@@ -4075,6 +4144,7 @@ function openProduct(id){
       renderProductGallery();
 
       syncProductPurchaseButton();
+      renderRelatedProducts();
     })
     .catch(err=>{
       console.warn('Full product gallery server fetch failed:',err);
