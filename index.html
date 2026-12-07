@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="discount-touch-hold-2026-12-08-v6">
+<meta name="kandorty-build" content="discount-hold-fallback-2026-12-08-v7">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -1879,7 +1879,11 @@ body.kandorty-cart-open #cartBtn{
 .kandorty-discount-badge{position:absolute;top:10px;right:10px;z-index:3;padding:7px 10px;background:#b40018;color:#fff;border-radius:999px;font-weight:800;font-size:12px;box-shadow:0 3px 12px #0003}
 #kandortyDiscountFab{position:fixed;left:14px;bottom:104px;right:auto;z-index:92;border:2px solid #fff;border-radius:999px;background:#b40018;color:#fff;padding:13px 17px;display:flex;align-items:center;gap:6px;font-size:15px;font-weight:800;box-shadow:0 6px 22px #64001559;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;max-width:calc(100vw - 24px)}
 #kandortyDiscountFab:active{cursor:grabbing}
-#kandortyDiscountFab{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#kandortyDiscountFab,#kandortyDiscountFab *{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
+#kandortyDiscountFab > span{pointer-events:none}
+#kandortyDiscountFab.kd-holding{outline:3px solid #e2a3ad;outline-offset:2px}
+#kandortyDiscountFab .kd-fab-link-icon{display:inline-flex;align-items:center;justify-content:center;align-self:stretch;min-width:29px;padding-inline-start:7px;border-inline-start:1px solid #ffffff80;pointer-events:auto;cursor:pointer}
+#kandortyDiscountFab .kd-fab-link-icon svg{width:18px;height:18px;pointer-events:none}
 #kdDiscountLinkDialog{width:min(420px,calc(100% - 28px));max-width:420px;box-sizing:border-box;padding:20px;border:0;border-radius:18px;background:#fff;color:#171214;box-shadow:0 16px 60px #0005}
 #kdDiscountLinkDialog::backdrop{background:#0007}
 #kdDiscountLinkDialog.kd-dialog-fallback{position:fixed;inset:0;margin:auto;height:max-content;z-index:2147483647;box-shadow:0 0 0 100vmax #0007,0 16px 60px #0005}
@@ -2485,7 +2489,7 @@ html.kd-product-open body{
 
 <section class="newsletter"><div class="container"><div class="newsletter-box"><div><h2 data-ar="كوني أول من يعرف" data-en="Be the first to know">كوني أول من يعرف</h2><p data-ar="تابعي جديد Kandorty والعروض المميزة عبر قنوات التواصل." data-en="Follow Kandorty for new arrivals and special offers.">تابعي جديد Kandorty والعروض المميزة عبر قنوات التواصل.</p></div><div class="newsletter-form"><input id="newsletterEmail" type="email" autocomplete="email" placeholder="Email" onkeydown="if(event.key==='Enter'){event.preventDefault();subscribeNewsletter()}"><button id="newsletterBtn" class="btn dark" type="button" onclick="subscribeNewsletter()" data-ar="اشتراك" data-en="Subscribe">اشتراك</button><div id="newsletterStatus" style="font-size:13px;line-height:1.6;min-height:20px"></div></div></div></div></section>
 </main>
-<button id="kandortyDiscountFab" type="button" aria-label="تخفيضات" aria-controls="products" aria-pressed="false"><span aria-hidden="true">🏷️</span><span id="kandortyDiscountFabLabel" data-ar="تخفيضات" data-en="Sale">تخفيضات</span></button>
+<button id="kandortyDiscountFab" type="button" aria-label="تخفيضات" aria-controls="products" aria-pressed="false"><span aria-hidden="true">🏷️</span><span id="kandortyDiscountFabLabel" data-ar="تخفيضات" data-en="Sale">تخفيضات</span><span class="kd-fab-link-icon" id="kdFabLinkShortcut" title="رابط التخفيضات" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2"/><path d="M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2"/></svg></span></button>
 <dialog id="kdDiscountLinkDialog" aria-labelledby="kdDiscountLinkTitle">
   <h3 id="kdDiscountLinkTitle" data-ar="رابط التخفيضات" data-en="Sale link">رابط التخفيضات</h3>
   <input id="kdDiscountLinkValue" type="text" readonly aria-label="رابط التخفيضات" dir="ltr">
@@ -9009,6 +9013,7 @@ async function cancelOrderFromMyOrders(orderId,button){
   document.getElementById('kdDiscountLinkClose').addEventListener('click',()=>{
     if(dialog.classList.contains('kd-dialog-fallback')){
       dialog.removeAttribute('open');dialog.classList.remove('kd-dialog-fallback');
+      dialog.dispatchEvent(new Event('close'));
     }else if(typeof dialog.close==='function')dialog.close();
     else dialog.removeAttribute('open');
   });
@@ -9022,101 +9027,89 @@ async function cancelOrderFromMyOrders(orderId,button){
     }
     status.textContent=copied?(lang==='ar'?'تم نسخ الرابط':'Link copied'):(lang==='ar'?'انسخي الرابط المحدد':'Copy the selected link');
   });
-  let drag=null,ignoreClick=false,holdTimer=null;
-  function cancelHold(){if(holdTimer!==null){clearTimeout(holdTimer);holdTimer=null;}}
-  fab.addEventListener('contextmenu',event=>event.preventDefault());
-  // Handle real phone touches directly. Prevent native Android/WebView long-press
-  // actions from cancelling the two-second hold or generating a second click.
-  let touchGesture=null,touchHoldTimer=null,ignoreTouchClickUntil=0;
-  function clearTouchHold(){
-    if(touchHoldTimer!==null){clearTimeout(touchHoldTimer);touchHoldTimer=null;}
-  }
-  function finishTouchHold(gesture){
-    if(touchGesture!==gesture||gesture.moved||gesture.held)return;
-    clearTouchHold();
-    gesture.held=true;
-    ignoreTouchClickUntil=Date.now()+1000;
+  let gesture=null,holdTimer=null,ignoreClickUntil=0;
+  const HOLD_MS=2000,MOVE_THRESHOLD=14;
+  function clearHold(){if(holdTimer!==null){clearTimeout(holdTimer);holdTimer=null;}fab.classList.remove('kd-holding');}
+  function fireHold(g){
+    if(gesture!==g||g.moved||g.held)return;
+    clearHold();g.held=true;ignoreClickUntil=Date.now()+1500;
     showDiscountLink();
   }
-  fab.addEventListener('touchstart',event=>{
-    if(event.touches.length!==1){clearTouchHold();touchGesture=null;return;}
-    if(event.cancelable)event.preventDefault();
-    clearTouchHold();cancelHold();drag=null;ignoreClick=false;
-    const t=event.changedTouches[0],rect=fab.getBoundingClientRect();
-    const gesture={id:t.identifier,x:t.clientX,y:t.clientY,left:rect.left,top:rect.top,started:Date.now(),moved:false,held:false};
-    touchGesture=gesture;
-    touchHoldTimer=setTimeout(()=>finishTouchHold(gesture),2000);
-  },{passive:false});
-  fab.addEventListener('touchmove',event=>{
-    const g=touchGesture;
-    if(!g)return;
-    if(event.cancelable)event.preventDefault();
-    const t=Array.from(event.changedTouches).find(t=>t.identifier===g.id);
-    if(!t||g.held)return;
-    const dx=t.clientX-g.x,dy=t.clientY-g.y;
-    if(!g.moved&&Math.hypot(dx,dy)<14)return;
-    clearTouchHold();g.moved=true;
+  function begin(id,x,y,source,target){
+    if(gesture)return;
+    const r=fab.getBoundingClientRect();
+    const g={id,x,y,left:r.left,top:r.top,source,started:Date.now(),moved:false,held:false,nativeMenu:false,shortcut:!!target.closest('#kdFabLinkShortcut')};
+    gesture=g;fab.classList.add('kd-holding');
+    holdTimer=setTimeout(()=>fireHold(g),HOLD_MS);
+  }
+  function move(id,x,y){
+    const g=gesture;if(!g||g.id!==id||g.held)return;
+    const dx=x-g.x,dy=y-g.y;
+    if(!g.moved&&Math.hypot(dx,dy)<MOVE_THRESHOLD)return;
+    clearHold();g.moved=true;
     fab.style.left=Math.min(Math.max(8,window.innerWidth-fab.offsetWidth-8),Math.max(8,g.left+dx))+'px';
     fab.style.top=Math.min(Math.max(8,window.innerHeight-fab.offsetHeight-8),Math.max(8,g.top+dy))+'px';
     fab.style.bottom='auto';fab.style.right='auto';
-  },{passive:false});
-  fab.addEventListener('touchend',event=>{
-    const g=touchGesture;
-    if(!g||!Array.from(event.changedTouches).some(t=>t.identifier===g.id))return;
-    if(event.cancelable)event.preventDefault();
-    clearTouchHold();
-    if(!g.moved&&!g.held&&Date.now()-g.started>=2000)finishTouchHold(g);
-    touchGesture=null;
-    ignoreTouchClickUntil=Date.now()+1000;
-    if(!g.moved&&!g.held)kandortySetDiscountView(!kandortyDiscountView);
-  },{passive:false});
-  fab.addEventListener('touchcancel',()=>{
-    clearTouchHold();touchGesture=null;ignoreTouchClickUntil=Date.now()+1000;
-  },{passive:true});
-  fab.addEventListener('pointerdown',event=>{
-    if(event.pointerType==='touch'||event.button!==0||event.isPrimary===false)return;
-    cancelHold();
-    ignoreClick=false;
-    const rect=fab.getBoundingClientRect();
-    drag={pointer:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false,held:false};
-    try{fab.setPointerCapture(event.pointerId)}catch(_){}
-    const gesture=drag;
-    holdTimer=setTimeout(()=>{
-      holdTimer=null;
-      if(drag!==gesture||gesture.moved)return;
-      gesture.held=true;
-      ignoreClick=true;
-      showDiscountLink();
-    },2000);
-  });
-  fab.addEventListener('pointermove',event=>{
-    if(!drag||event.pointerId!==drag.pointer||drag.held)return;
-    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
-    if(!drag.moved && Math.hypot(dx,dy)<7)return;
-    cancelHold();
-    drag.moved=true;
-    const maxX=Math.max(8,window.innerWidth-fab.offsetWidth-8);
-    const maxY=Math.max(8,window.innerHeight-fab.offsetHeight-8);
-    fab.style.left=Math.min(maxX,Math.max(8,drag.left+dx))+'px';
-    fab.style.top=Math.min(maxY,Math.max(8,drag.top+dy))+'px';
-    fab.style.bottom='auto';
-    fab.style.right='auto';
-  });
-  fab.addEventListener('pointerup',event=>{
-    if(drag&&event.pointerId===drag.pointer){
-      cancelHold();ignoreClick=drag.moved||drag.held;drag=null;
-    }
-  });
-  function endCancelledGesture(event){
-    if(drag&&event.pointerId===drag.pointer){
-      cancelHold();ignoreClick=drag.moved||drag.held;drag=null;
+  }
+  function end(id,cancelled){
+    const g=gesture;if(!g||g.id!==id)return;
+    // Some WebViews cancel touch after their native long-press event.
+    // Retain the original two-second timer for that specific case.
+    if(cancelled&&g.nativeMenu&&!g.moved&&!g.held)return;
+    if(!cancelled&&!g.moved&&!g.held&&Date.now()-g.started>=HOLD_MS)fireHold(g);
+    clearHold();gesture=null;ignoreClickUntil=Date.now()+1200;
+    if(!cancelled&&!g.held&&!g.moved){
+      if(g.shortcut)showDiscountLink();
+      else kandortySetDiscountView(!kandortyDiscountView);
     }
   }
-  fab.addEventListener('pointercancel',endCancelledGesture);
-  fab.addEventListener('lostpointercapture',endCancelledGesture);
+  fab.addEventListener('contextmenu',event=>{
+    event.preventDefault();event.stopPropagation();
+    if(gesture){gesture.nativeMenu=true;}
+    else if(!dialog.open){
+      // Keyboard/native-menu fallback when no down event reaches JavaScript.
+      showDiscountLink();
+      ignoreClickUntil=Date.now()+1500;
+    }
+  },true);
+  // Both pointer and touch input feed one gesture, so either can take over on
+  // embedded Android browsers without double-opening or double-toggling.
+  fab.addEventListener('pointerdown',event=>{
+    if(event.button!==0||event.isPrimary===false)return;
+    if(gesture&&gesture.held){clearHold();gesture=null;}
+    begin(event.pointerId,event.clientX,event.clientY,'pointer',event.target);
+    try{fab.setPointerCapture(event.pointerId)}catch(_){}
+  },true);
+  fab.addEventListener('touchstart',event=>{
+    if(event.touches.length!==1)return;
+    if(event.cancelable)event.preventDefault();
+    const t=event.changedTouches[0];
+    if(gesture&&gesture.source==='pointer'&&!gesture.held){gesture.id=t.identifier;gesture.source='touch';}
+    else if(!gesture)begin(t.identifier,t.clientX,t.clientY,'touch',event.target);
+  },{capture:true,passive:false});
+  document.addEventListener('pointermove',event=>{if(gesture?.source==='pointer')move(event.pointerId,event.clientX,event.clientY);},true);
+  document.addEventListener('pointerup',event=>{if(gesture?.source==='pointer')end(event.pointerId,false);},true);
+  document.addEventListener('pointercancel',event=>{if(gesture?.source==='pointer')end(event.pointerId,true);},true);
+  document.addEventListener('touchmove',event=>{
+    if(gesture?.source!=='touch')return;
+    const t=Array.from(event.changedTouches).find(t=>t.identifier===gesture.id);
+    if(!t)return;if(event.cancelable)event.preventDefault();move(t.identifier,t.clientX,t.clientY);
+  },{capture:true,passive:false});
+  document.addEventListener('touchend',event=>{
+    if(gesture?.source!=='touch')return;
+    const t=Array.from(event.changedTouches).find(t=>t.identifier===gesture.id);
+    if(!t)return;if(event.cancelable)event.preventDefault();end(t.identifier,false);
+  },{capture:true,passive:false});
+  document.addEventListener('touchcancel',event=>{
+    if(gesture?.source!=='touch')return;
+    const t=Array.from(event.changedTouches).find(t=>t.identifier===gesture.id);
+    if(t)end(t.identifier,true);
+  },true);
+  dialog.addEventListener('close',()=>{clearHold();gesture=null;ignoreClickUntil=Date.now()+300;});
   fab.addEventListener('click',event=>{
-    if(ignoreClick||Date.now()<ignoreTouchClickUntil){ignoreClick=false;event.preventDefault();return;}
-    kandortySetDiscountView(!kandortyDiscountView);
+    if(gesture||Date.now()<ignoreClickUntil){event.preventDefault();return;}
+    if(event.target.closest('#kdFabLinkShortcut'))showDiscountLink();
+    else kandortySetDiscountView(!kandortyDiscountView);
   });
   window.addEventListener('resize',()=>{
     if(!fab.style.top)return;
