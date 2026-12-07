@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="discount-hold-fallback-2026-12-08-v7">
+<meta name="kandorty-build" content="purchase-button-fit-2026-12-08-v8">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2411,6 +2411,23 @@ html.kd-product-open body{
 #productModal .kd-related-price{font-size:15px;font-weight:700;color:var(--red)}
 #productModal .kd-related-price del{font-size:11px;font-weight:400;color:#71666a;margin-inline-start:4px}
 @media(max-width:700px){#productModal #kdRelatedGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Fit the complete gallery and purchase panel in the first mobile viewport.
+   Natural image proportions are preserved; related products stay below. */
+@media(max-width:700px){
+  #productModal .modal-card{--kd-gallery-fit:max(80px,calc(100dvh - 300px))}
+  #productModal #modalGallery:not(.kd-video-selected) .product-gallery-stage,
+  #productModal #modalGallery.kd-video-selected .product-gallery-stage{
+    max-height:var(--kd-gallery-fit)!important;
+  }
+  #productModal #modalGallery:not(.kd-video-selected) #modalMainImage{
+    max-height:var(--kd-gallery-fit)!important;
+    object-fit:contain!important;
+  }
+  #productModal #modalGallery.kd-video-selected #modalProductVideo.show{
+    object-fit:contain!important;
+  }
+  #productModal #modalAddSelectedBtn{margin-bottom:8px!important;min-height:54px!important}
+}
 </style>
 </head>
 <body>
@@ -4172,6 +4189,20 @@ $('kdRelatedGrid').addEventListener('click',event=>{
   openProduct(target.id);
 });
 
+function fitProductPurchaseViewport(){
+  const modal=$('productModal'),card=modal?.querySelector('.modal-card'),gallery=$('modalGallery'),panel=$('kandortyProductPurchasePanel');
+  if(!card||!gallery||!panel||modal.classList.contains('hidden')||!window.matchMedia('(max-width:700px)').matches)return;
+  const stage=gallery.querySelector('.product-gallery-stage');
+  if(!stage)return;
+  const cardStyle=getComputedStyle(card),panelStyle=getComputedStyle(panel);
+  const nonStage=Math.max(0,gallery.getBoundingClientRect().height-stage.getBoundingClientRect().height);
+  const topOffset=Math.max(0,gallery.getBoundingClientRect().top-card.getBoundingClientRect().top+card.scrollTop);
+  const panelMargin=(parseFloat(panelStyle.marginTop)||0)+(parseFloat(panelStyle.marginBottom)||0);
+  const paddingBottom=parseFloat(cardStyle.paddingBottom)||0;
+  const available=Math.max(0,Math.floor(card.clientHeight-topOffset-panel.getBoundingClientRect().height-panelMargin-nonStage-paddingBottom-5));
+  const target=available+'px';
+  if(card.style.getPropertyValue('--kd-gallery-fit')!==target)card.style.setProperty('--kd-gallery-fit',target);
+}
 function openProduct(id){
   const p=products.find(x=>x.id===id);
   if(!p)return;
@@ -4207,6 +4238,7 @@ function openProduct(id){
       ? 'اضغطي الصورة لعرضها بملء الشاشة.'
       : 'Tap the image to view full screen.';
   }
+  fitProductPurchaseViewport();
 
   db.collection('products').doc(id).get({source:'server'})
     .then(doc=>{
@@ -4228,6 +4260,7 @@ function openProduct(id){
 
       syncProductPurchaseButton();
       renderRelatedProducts();
+      fitProductPurchaseViewport();
     })
     .catch(err=>{
       console.warn('Full product gallery server fetch failed:',err);
@@ -8658,7 +8691,14 @@ function scheduleProductDotsPosition(){
   const modal=document.getElementById('productModal'),gallery=document.getElementById('modalGallery'),panel=document.getElementById('kandortyProductPurchasePanel');
   const card=modal?.querySelector('.modal-card');
   card?.addEventListener('scroll',scheduleProductDotsPosition,{passive:true});
-  window.addEventListener('resize',scheduleProductDotsPosition,{passive:true});
+  const fitAndPosition=()=>{fitProductPurchaseViewport();scheduleProductDotsPosition();};
+  window.addEventListener('resize',fitAndPosition,{passive:true});
+  window.visualViewport?.addEventListener('resize',fitAndPosition,{passive:true});
+  document.getElementById('modalMainImage')?.addEventListener('load',fitAndPosition);
+  if(typeof ResizeObserver==='function'){
+    const fitObserver=new ResizeObserver(fitAndPosition);
+    [panel,card].filter(Boolean).forEach(el=>fitObserver.observe(el));
+  }
   window.visualViewport?.addEventListener('resize',scheduleProductDotsPosition,{passive:true});
   document.getElementById('modalMainImage')?.addEventListener('load',scheduleProductDotsPosition);
   if(typeof ResizeObserver==='function'){
