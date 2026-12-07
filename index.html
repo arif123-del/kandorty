@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="related-products-scroll-2026-12-07-v2">
+<meta name="kandorty-build" content="related-products-photo-scroll-2026-12-08-v3">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2373,6 +2373,13 @@ html.kd-product-open body{
 #productModal .modal-card > #kdRelatedProducts{position:relative!important;clear:both;min-height:0;flex:none}
 #productModal{touch-action:pan-y!important}
 #productModal #modalGallery,#productModal .product-gallery-stage,#productModal #modalMainImage{touch-action:pan-y!important}
+/* Keep the detail card as the sole vertical scroll container. */
+#productModal #modalGallery{overflow:visible!important;overscroll-behavior:auto!important}
+#productModal #modalGallery .product-gallery-stage{overflow:clip!important;overscroll-behavior:auto!important;touch-action:pan-y!important}
+#productModal #modalMainImage,#productModal #kdVideoTapSurface{touch-action:pan-y!important;overscroll-behavior:auto!important;-webkit-user-drag:none;user-select:none}
+@supports not (overflow:clip){
+  #productModal #modalGallery .product-gallery-stage{overflow:hidden!important;overscroll-behavior:auto!important}
+}
 #productModal #kdRelatedProducts[hidden]{display:none!important}
 #productModal #kdRelatedProducts{margin:14px 0 0;padding:16px 14px 22px;border-top:1px solid #eadfe1;background:#fff;touch-action:pan-y}
 #productModal #kdRelatedHeading{font-size:18px;line-height:1.4;margin:0 0 12px;color:#171214}
@@ -8632,7 +8639,11 @@ function scheduleProductDotsPosition(){
    if(fullscreen&&kandortyImageZoom>1.01){active=false;drag=false;return;}
     if(!active||e.touches.length!==1)return;
    const x=e.touches[0].clientX-startX,y=e.touches[0].clientY-startY;
-   if(!fullscreen&&!drag&&Math.abs(y)>8&&Math.abs(y)>Math.abs(x)){active=false;return;}
+   // Wait for a clear horizontal gesture; leave vertical gestures to native scrolling.
+    if(!fullscreen&&!drag){
+      if(Math.max(Math.abs(x),Math.abs(y))<10)return;
+      if(Math.abs(y)>=Math.abs(x)*0.85){active=false;return;}
+    }
     if(!drag&&(Math.abs(x)<3||Math.abs(y)>Math.abs(x)))return;
    if(!drag&&mediaCount()<2)return;
    drag=true;e.preventDefault();e.stopImmediatePropagation();
