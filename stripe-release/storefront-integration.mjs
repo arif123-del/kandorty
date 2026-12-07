@@ -47,16 +47,79 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
   async track(id){const result=await client.track(id);if((!result.paid&&!result.registered)||result.order.id!==id)throw new Error('order_not_confirmed');return result.order;}
  };
 }
+let turnstileLoader;
+async function loadTurnstile(document){
+ if(globalThis.turnstile?.render)return;
+ if(!turnstileLoader){
+  turnstileLoader=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+   script.async=true;
+   let timer;
+   const fail=()=>{clearTimeout(timer);script.remove();reject(new Error('anti_bot_unavailable'));};
+   timer=setTimeout(fail,20000);
+   script.onload=()=>{
+    if(!globalThis.turnstile?.ready){fail();return;}
+    globalThis.turnstile.ready(()=>{clearTimeout(timer);resolve();});
+   };
+   script.onerror=fail;
+   document.head.append(script);
+  }).catch(error=>{turnstileLoader=null;throw error;});
+ }
+ await turnstileLoader;
+}
 export async function turnstileToken(sitekey,document=globalThis.document){
  if(typeof sitekey!=='string'||!sitekey||sitekey==='NOT_CONFIGURED')throw new Error('anti_bot_not_configured');
- if(!globalThis.turnstile){
-  await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.onload=resolve;script.onerror=()=>reject(new Error('anti_bot_unavailable'));document.head.append(script);});
- }
+ await loadTurnstile(document);
  return new Promise((resolve,reject)=>{
-  const container=document.createElement('div');container.setAttribute('role','dialog');container.style.cssText='position:fixed;z-index:99999;top:30%;left:50%;transform:translateX(-50%);background:white;padding:20px';document.body.append(container);
-  let widget;const cleanup=()=>{if(widget!==undefined)globalThis.turnstile.remove(widget);container.remove();};
-  const timer=setTimeout(()=>{cleanup();reject(new Error('anti_bot_timeout'));},120000);
-  const done=(token,error)=>{clearTimeout(timer);cleanup();error?reject(new Error(error)):resolve(token);};
-  widget=globalThis.turnstile.render(container,{sitekey,action:'checkout',callback:token=>done(token),'error-callback':()=>done(null,'anti_bot_failed'),'expired-callback':()=>done(null,'anti_bot_expired')});
+  const api=globalThis.turnstile;
+  const ar=document.documentElement.lang!=='en';
+  const container=document.createElement('div');
+  container.setAttribute('role','dialog');
+  container.setAttribute('aria-modal','true');
+  container.style.cssText='position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#0008;padding:12px;box-sizing:border-box';
+  const panel=document.createElement('div');
+  panel.style.cssText='box-sizing:border-box;width:min(100%,380px);background:#fff;color:#222;border-radius:16px;padding:18px 12px;text-align:center;box-shadow:0 8px 40px #0003';
+  const title=document.createElement('strong');
+  title.textContent=ar?'التحقق الأمني':'Security verification';
+  const status=document.createElement('p');
+  status.setAttribute('role','status');
+  status.style.cssText='font-size:13px;line-height:1.5;margin:12px 0;color:#555';
+  status.textContent=ar?'يرجى إكمال التحقق لتأكيد طلبك.':'Please complete verification to confirm your order.';
+  const slot=document.createElement('div');
+  slot.style.cssText='width:100%;min-height:65px;display:flex;justify-content:center';
+  const cancel=document.createElement('button');
+  cancel.type='button';cancel.textContent=ar?'إلغاء':'Cancel';
+  cancel.style.cssText='margin-top:12px;border:1px solid #ddd;border-radius:8px;background:#fff;color:#333;padding:8px 18px;cursor:pointer';
+  panel.append(title,status,slot,cancel);container.append(panel);document.body.append(container);
+  let widget,settled=false,retries=0,timer;
+  const cleanup=()=>{clearTimeout(timer);try{if(widget!==undefined)api.remove(widget);}catch(_){}container.remove();};
+  const done=(token,error)=>{
+   if(settled)return;settled=true;cleanup();
+   if(error)reject(new Error(error));else resolve(token);
+  };
+  const onError=code=>{
+   if(settled)return true;
+   const detail=String(code||'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,30);
+   console.warn('Turnstile verification error:',detail);
+   if(['110100','110110','110200','200100'].includes(detail)){done(null,'anti_bot_failed:'+detail);return true;}
+   if(++retries<=2){
+    status.textContent=ar?'تعذر التحقق مؤقتاً، جارٍ إعادة المحاولة…':'Temporary verification error. Retrying…';
+    return false; // Allow Turnstile's own bounded automatic retry.
+   }
+   done(null,'anti_bot_failed:'+detail);return true;
+  };
+  cancel.onclick=()=>done(null,'anti_bot_cancelled');
+  timer=setTimeout(()=>done(null,'anti_bot_timeout'),120000);
+  try{
+   widget=api.render(slot,{sitekey,action:'checkout',size:'flexible',language:ar?'ar':'en',retry:'auto','retry-interval':3000,'refresh-expired':'auto','refresh-timeout':'auto',
+    callback:token=>{if(typeof token==='string'&&token)done(token);else done(null,'anti_bot_required');},
+    'error-callback':onError,
+    'unsupported-callback':()=>done(null,'anti_bot_unsupported'),
+    'timeout-callback':()=>{status.textContent=ar?'انتهت مهلة التحقق، يرجى المحاولة مجدداً.':'Verification timed out. Please try again.';},
+    'expired-callback':()=>{status.textContent=ar?'جارٍ تحديث التحقق…':'Refreshing verification…';}
+   });
+   if(settled&&widget!==undefined){try{api.remove(widget);}catch(_){}}
+  }catch(error){console.warn('Turnstile render error:',error);done(null,'anti_bot_unavailable');}
  });
 }
