@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="purchase-button-fit-2026-12-08-v8">
+<meta name="kandorty-build" content="checkout-verification-2026-12-08-v9">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -5878,6 +5878,19 @@ async function submitCheckoutOrder(){
   }catch(error){
     console.error('Order submit error:',error);
     const msg=error?.message||'';
+    if(msg.startsWith('anti_bot_')){
+      const code=msg.includes(':')?msg.split(':')[1]:'';
+      const ar=lang==='ar';
+      const cancelled=msg==='anti_bot_cancelled';
+      const configuration=['110100','110110','110200'].includes(code)||msg==='anti_bot_not_configured';
+      const message=cancelled
+        ?(ar?'تم إلغاء التحقق. يمكنك تأكيد الطلب مرة أخرى.':'Verification cancelled. You can confirm again.')
+        :configuration
+        ?(ar?'تعذر إعداد التحقق الأمني. يرجى التواصل مع المتجر.':'Security verification is unavailable. Please contact the store.')
+        :(ar?'تعذر إكمال التحقق الأمني. حاولي مجدداً أو افتحي المتجر في متصفح Chrome أو Safari.':'Security verification could not finish. Try again or open the store in Chrome or Safari.');
+      checkoutMessage(message+(code?' ('+code+')':''),true);
+      return;
+    }
     if(['inventory_not_configured','inventory_total_not_configured','insufficient_stock',
       'insufficient_variant_stock','variant_stock_inconsistent','variant_stock_not_configured',
       'invalid_variant','unavailable_product'].includes(msg)){
@@ -5916,7 +5929,7 @@ $('confirmOrderBtn').onclick=submitCheckoutOrder;
 
 let secureStripePromise;
 function secureStripeFlow(){
-  if(!secureStripePromise)secureStripePromise=import('./stripe-release/storefront-integration.mjs?v=delivery1').then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
+  if(!secureStripePromise)secureStripePromise=import('./stripe-release/storefront-integration.mjs?v=verification-20261208').then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
     storage:localStorage,redirect:url=>window.location.assign(url),
     confirmResume:()=>{checkoutMessage('');return window.confirm(lang==='ar'?'توجد محاولة سابقة ببيانات مختلفة. هل تريدين متابعة الطلب السابق ببياناته الأصلية؟':'A previous checkout already exists with different details. Resume it with its original details?');},
     getTurnstileToken:()=>turnstileToken('0x4AAAAAAFroUm7gBp-V9_Ta'),
@@ -5925,7 +5938,7 @@ function secureStripeFlow(){
       cart=[];saveCart();closeCheckout();
       alert((lang==='ar'?'تم تسجيل الطلب. رقم الطلب: ':'Order registered: ')+order.id+(order.inventoryStatus==='needs_review'?(lang==='ar'?' — الطلب قيد المراجعة، يرجى التواصل مع المتجر.':' — Under review; please contact the store.') : ''));
     }
-  }));
+  })).catch(error=>{secureStripePromise=null;throw error;});
   return secureStripePromise;
 }
 async function completeStripeCheckoutReturn(){
