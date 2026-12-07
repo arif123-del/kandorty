@@ -1114,6 +1114,7 @@ html{scroll-behavior:smooth}body{background:linear-gradient(180deg,#fff 0,#fffaf
     <button type="button" class="tab" onclick="showAdminTab('discounts',this)">🏷️ تخفيضات</button>
     <button type="button" id="ordersTabBtn" class="tab" onclick="showAdminTab('orders',this)">الطلبات <span id="newOrderTabCount" class="header-count" style="display:none">0</span></button>
     <button type="button" id="customersTabBtn" class="tab" onclick="showAdminTab('customers',this)">العملاء <span id="customersTabCount" class="header-count" style="display:none">0</span></button>
+    <button type="button" id="visitorsTabBtn" class="tab" onclick="showAdminTab('visitors',this)">إحصائيات الزوار</button>
     <button type="button" class="tab" onclick="showAdminTab('banner',this)">بانر الرئيسية</button>
     <button type="button" class="tab" onclick="showAdminTab('categories',this)">صور الأقسام</button>
     <button type="button" class="tab" onclick="showAdminTab('video',this)">فيديو الرئيسية</button>
@@ -1206,6 +1207,16 @@ html{scroll-behavior:smooth}body{background:linear-gradient(180deg,#fff 0,#fffaf
 <div class="customer-file-heading" id="ordersCustomerHeading" aria-live="polite"></div></div>
 <div id="ordersCustomerContents"></div></section>
 </div>
+<section id="adminVisitorsTab" class="hidden" dir="rtl">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"><h3 style="margin:0">إحصائيات الزوار</h3><button type="button" class="btn ghost" id="kdRefreshVisitors" onclick="loadVisitorStats()">تحديث</button></div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
+    <div class="notice" style="padding:16px"><div>زوار اليوم</div><b id="kdVisitorsToday" style="display:block;font-size:29px;color:var(--red);margin-top:5px">—</b></div>
+    <div class="notice" style="padding:16px"><div>آخر 7 أيام</div><b id="kdVisitorsWeek" style="display:block;font-size:29px;color:var(--red);margin-top:5px">—</b></div>
+    <div class="notice" style="padding:16px"><div>إجمالي الزوار</div><b id="kdVisitorsTotal" style="display:block;font-size:29px;color:var(--red);margin-top:5px">—</b></div>
+  </div>
+  <p id="kdVisitorsStatus" role="status" style="font-size:13px;line-height:1.7;color:var(--muted)">جارٍ تحميل الإحصائيات...</p>
+  <p style="font-size:12px;line-height:1.7;color:var(--muted)">أعداد تقريبية للمتصفحات المختلفة منذ تفعيل الإحصائيات، بتوقيت الإمارات. لا يتم جمع أسماء الزوار أو أرقام هواتفهم.</p>
+</section>
 <div id="adminCustomersTab" class="hidden">
   <div id="adminCustomersOverview">
   <div class="notice" style="margin-bottom:14px;font-size:16px">
@@ -1989,6 +2000,7 @@ auth.onAuthStateChanged(user=>{
     startAdminOrdersListener();
     const requestedView=new URLSearchParams(location.search).get('view');
     if(requestedView==='orders')showAdminTab('orders',$('ordersTabBtn'));
+    if(requestedView==='visitors')showAdminTab('visitors',$('visitorsTabBtn'));
     if(requestedView==='discounts')showAdminTab('discounts',document.querySelector('#adminNavDrawer .admin-tabs .tab[onclick*="discounts"]'));
     /* DRAFT REVIEW: auto stock baseline migration disabled */
     startAdminCustomersListener();
@@ -2004,6 +2016,9 @@ auth.onAuthStateChanged(user=>{
     }
     registeredCustomers=[];
     renderCustomers();
+    kdVisitorStatsRequest++;
+    ['kdVisitorsToday','kdVisitorsWeek','kdVisitorsTotal'].forEach(id=>{if($(id))$(id).textContent='—';});
+    if($('kdVisitorsStatus'))$('kdVisitorsStatus').textContent='سجلي الدخول لعرض الإحصائيات.';
     adminOrdersInitialLoaded=false;
     sessionAlertedOrderIds.clear();
   }
@@ -2033,6 +2048,35 @@ function restoreAdminTabPosition(tabName){
   requestAnimationFrame(()=>requestAnimationFrame(restore));
   setTimeout(restore,80);
 }
+let kdVisitorStatsRequest=0;
+async function loadVisitorStats(){
+  const request=++kdVisitorStatsRequest;
+  const status=$('kdVisitorsStatus'),button=$('kdRefreshVisitors');
+  const ids=['kdVisitorsToday','kdVisitorsWeek','kdVisitorsTotal'];
+  if(!status)return;
+  if(button)button.disabled=true;
+  status.textContent='جارٍ تحميل الإحصائيات...';
+  try{
+    const user=auth.currentUser;
+    if(!user)throw Error('unauthorized');
+    let token=await user.getIdToken();
+    const base='https://kandorty-visitors.aliyajan200011.workers.dev/stats';
+    const fetchStats=token=>fetch(base,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    let response=await fetchStats(token);
+    if(response.status===401){token=await user.getIdToken(true);response=await fetchStats(token);}
+    if(!response.ok)throw Error(response.status===401?'unauthorized':'unavailable');
+    const data=await response.json();
+    if(request!==kdVisitorStatsRequest||auth.currentUser?.uid!==user.uid)return;
+    const values=[data.today,data.week,data.total];
+    if(values.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('invalid_stats');
+    ids.forEach((id,i)=>$(id).textContent=values[i].toLocaleString('en-US'));
+    status.textContent='آخر تحديث: '+new Intl.DateTimeFormat('ar-AE',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Dubai'}).format(new Date());
+  }catch(error){
+    if(request!==kdVisitorStatsRequest)return;
+    ids.forEach(id=>$(id).textContent='—');
+    status.textContent=error.message==='unauthorized'?'تعذر التحقق من صلاحيات الإدارة. أعيدي تسجيل الدخول.':'تعذر تحميل الإحصائيات. اضغطي تحديث للمحاولة مرة أخرى.';
+  }finally{if(request===kdVisitorStatsRequest&&button)button.disabled=false;}
+}
 function showAdminTab(name,btn){
   const card=$('adminModal')?.querySelector('.modal-card');
   if(card)adminTabPositions[activeAdminTab]=card.scrollTop;
@@ -2040,18 +2084,19 @@ function showAdminTab(name,btn){
   if(activeAdminTab==='orders'&&selectedOrdersCustomer)
     adminTabPositions.orders=ordersFolderSavedScroll;
   activeAdminTab=name;
-  ['Form','List','Discounts','Orders','Customers','Banner','Categories','Video','Settings','Backup']
+  ['Form','List','Discounts','Orders','Customers','Visitors','Banner','Categories','Video','Settings','Backup']
     .forEach(x=>$('admin'+x+'Tab').classList.add('hidden'));
   $('admin'+name[0].toUpperCase()+name.slice(1)+'Tab').classList.remove('hidden');
   document.querySelectorAll('.admin-tabs .tab').forEach(x=>x.classList.remove('active'));
   if(btn)btn.classList.add('active');
-  const labels={form:'إضافة منتج',list:'المنتجات',discounts:'تخفيضات',orders:'الطلبات',customers:'العملاء',banner:'بانر الرئيسية',categories:'صور الأقسام',video:'فيديو الرئيسية',settings:'الإعدادات',backup:'نسخة احتياطية'};
+  const labels={form:'إضافة منتج',list:'المنتجات',discounts:'تخفيضات',orders:'الطلبات',customers:'العملاء',visitors:'إحصائيات الزوار',banner:'بانر الرئيسية',categories:'صور الأقسام',video:'فيديو الرئيسية',settings:'الإعدادات',backup:'نسخة احتياطية'};
   if($('adminCurrentSection'))$('adminCurrentSection').textContent=labels[name]||'';
   closeAdminMenu();
   if(name==='list')renderAdminList();
   if(name==='discounts')renderDiscountList();
   if(name==='orders'){selectedOrdersCustomer=null;selectedOrdersOrderId=null;renderOrders();clearNewOrderBadges();}
   if(name==='customers')renderCustomers();
+  if(name==='visitors')loadVisitorStats();
   if(name==='banner')loadBannerAdmin();
   if(name==='categories')loadCategoryAdmin();
   if(name==='video')loadVideoAdmin();
