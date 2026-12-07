@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="checkout-verification-2026-12-08-v9">
+<meta name="kandorty-build" content="favorites-visitors-2026-12-08-v10">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2429,6 +2429,12 @@ html.kd-product-open body{
   #productModal #modalAddSelectedBtn{margin-bottom:8px!important;min-height:54px!important}
 }
 </style>
+<style id="kd-favorites-style">
+#products .kd-wishlist-toggle{font-size:25px!important;line-height:1!important;flex:0 0 42px!important;min-width:42px!important;padding:7px!important;color:#8b1527!important;touch-action:manipulation}
+#products .kd-wishlist-toggle.is-liked,#productModal .kd-wishlist-toggle.is-liked{color:#c40025!important;background:#fff0f3!important}
+#productModal .kd-detail-heart{position:absolute!important;right:14px!important;left:auto!important;top:12px!important;z-index:60!important;pointer-events:auto!important;width:44px;height:44px;display:grid;place-items:center;background:#fff;border:0;border-radius:50%;font-size:27px;color:#94182f;box-shadow:0 2px 10px #0002;touch-action:manipulation}
+#productModal .modal-head{pointer-events:none}
+</style>
 </head>
 <body>
 <header class="top"><div class="container nav kandorty-menu-header" dir="rtl">
@@ -2525,7 +2531,7 @@ html.kd-product-open body{
 </div></footer>
 
 <div id="productModal" class="modal hidden"><div class="modal-card">
-<div class="modal-head"><h2 id="modalName"></h2><button class="x" onclick="closeProduct()">×</button></div>
+<div class="modal-head"><h2 id="modalName"></h2><button class="x" onclick="closeProduct()">×</button><button id="kdDetailWishlist" class="kd-detail-heart kd-wishlist-toggle" type="button" aria-label="إضافة للمفضلة" aria-pressed="false">♡</button></div>
 <div id="modalGallery" class="product-gallery-mainwrap">
   <div class="product-gallery-stage">
     <button id="galleryPrevBtn" class="product-gallery-nav prev" type="button" onclick="stepProductImage(-1)" aria-label="Previous image">›</button>
@@ -3391,7 +3397,7 @@ function renderProductCard(p,index=0){
     <div class="card-body"><div class="code">${esc(publicProductCode(p))}</div><div class="name">${esc(displayProductName(p))}</div>
     ${priceHtml}
     ${stockHtml}
-    <div class="card-actions"><button class="btn ghost" onclick="toggleWishlist('${p.id}')">♡</button>${addBtn}</div></div></article>`;
+    <div class="card-actions"><button type="button" class="btn ghost kd-wishlist-toggle" data-wishlist-id="${esc(p.id)}" aria-pressed="false" aria-label="${lang==='ar'?'إضافة للمفضلة':'Add to wishlist'}">♡</button>${addBtn}</div></div></article>`;
 }
 function kandortyIsDiscountProduct(p){
   const original=Number(p?.price), sale=Number(p?.salePrice);
@@ -3512,6 +3518,7 @@ function render(){
     const photo=wrap.querySelector('img');
     if(photo?.complete)wrap.classList.remove('kd-card-loading');
   });
+  syncWishlistButtons();
 }
 function esc(s=''){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 let currentProductImages=[];
@@ -4209,6 +4216,7 @@ function openProduct(id){
 
   resetDetailPhoto();
   currentProductId=id;
+  syncWishlistButtons();
   const card=Array.from($('products').children).find(el=>el.dataset.productId===String(id));
   const relatedCard=Array.from($('kdRelatedGrid').children).find(el=>el.dataset.relatedId===String(id));
   const cardPhoto=relatedCard?.querySelector('img')||card?.querySelector('.card-image-wrap > img');
@@ -7154,22 +7162,48 @@ let customerRecaptchaVerifier=null;
 
 function loadCustomerFeatures(){
   try{customerProfile=JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}')}catch(e){customerProfile={}}
-  try{wishlist=JSON.parse(localStorage.getItem(WISHLIST_KEY)||'[]')}catch(e){wishlist=[]}
+  try{const saved=JSON.parse(localStorage.getItem(WISHLIST_KEY)||'[]');wishlist=Array.isArray(saved)?[...new Set(saved.map(String))]:[]}catch(e){wishlist=[]}
   updateWishlistCount();
 }
 function saveCustomerProfile(){
   localStorage.setItem(PROFILE_KEY,JSON.stringify(customerProfile));
 }
 function saveWishlist(){
-  localStorage.setItem(WISHLIST_KEY,JSON.stringify(wishlist));
+  try{localStorage.setItem(WISHLIST_KEY,JSON.stringify(wishlist));}catch(_){}
   updateWishlistCount();
-  renderWishlist();
+  if(!$('wishlistModal')?.classList.contains('hidden'))renderWishlist();
 }
-function updateWishlistCount(){if($('wishlistCount'))$('wishlistCount').textContent=wishlist.length}
+function updateWishlistCount(){
+  if($('wishlistCount'))$('wishlistCount').textContent=wishlist.length;
+  syncWishlistButtons();
+}
+function syncWishlistButtons(){
+  document.querySelectorAll('.kd-wishlist-toggle').forEach(btn=>{
+    const id=btn.id==='kdDetailWishlist'?currentProductId:btn.dataset.wishlistId;
+    const liked=!!id&&wishlist.includes(String(id));
+    btn.textContent=liked?'♥':'♡';
+    btn.classList.toggle('is-liked',liked);
+    btn.setAttribute('aria-pressed',String(liked));
+    btn.setAttribute('aria-label',lang==='ar'?(liked?'إزالة من المفضلة':'إضافة للمفضلة'):(liked?'Remove from wishlist':'Add to wishlist'));
+  });
+}
 function toggleWishlist(id){
+  id=String(id||'');
+  if(!id||!products.some(p=>String(p.id)===id))return;
   wishlist=wishlist.includes(id)?wishlist.filter(x=>x!==id):[...wishlist,id];
   saveWishlist();
 }
+document.addEventListener('click',event=>{
+  const btn=event.target.closest('.kd-wishlist-toggle');
+  if(!btn)return;
+  event.preventDefault();event.stopPropagation();
+  toggleWishlist(btn.id==='kdDetailWishlist'?currentProductId:btn.dataset.wishlistId);
+});
+window.addEventListener('storage',event=>{
+  if(event.key!==WISHLIST_KEY)return;
+  try{const v=JSON.parse(event.newValue||'[]');wishlist=Array.isArray(v)?v.map(String):[];}catch(_){wishlist=[];}
+  updateWishlistCount();if(!$('wishlistModal')?.classList.contains('hidden'))renderWishlist();
+});
 $('wishlistBtn').onclick=()=>{renderWishlist();$('wishlistModal').classList.remove('hidden')}
 function closeWishlist(){$('wishlistModal').classList.add('hidden')}
 function renderWishlist(){
@@ -9170,6 +9204,34 @@ async function cancelOrderFromMyOrders(orderId,button){
     fab.style.left=Math.max(8,Math.min(r.left,window.innerWidth-fab.offsetWidth-8))+'px';
     fab.style.top=Math.max(8,Math.min(r.top,window.innerHeight-fab.offsetHeight-8))+'px';
   });
+})();
+</script>
+<script id="kd-visitor-analytics">
+(function(){
+  // A random browser identifier, not an account, phone number, IP or fingerprint.
+  // Count at most once per browser per UAE calendar day, after a successful write.
+  const base='https://kandorty-visitors.aliyajan200011.workers.dev';
+  let sent=false;
+  async function recordVisit(){
+    if(sent||document.visibilityState==='hidden'||navigator.webdriver)return;
+    try{
+      const user=typeof auth!=='undefined'?auth.currentUser:null;
+      if(user){try{const token=await user.getIdTokenResult();if(token.claims.admin===true)return;}catch(_){}}
+      const day=new Date(Date.now()+4*3600000).toISOString().slice(0,10);
+      if(localStorage.getItem('kd_visitor_day')===day)return;
+      let id=localStorage.getItem('kd_visitor_id');
+      if(!/^[a-f0-9]{32}$/.test(id||'')){
+        id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+        localStorage.setItem('kd_visitor_id',id);
+      }
+      sent=true;
+      const response=await fetch(base+'/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({visitor:id}),keepalive:true});
+      if(!response.ok)throw Error('visit_failed');
+      localStorage.setItem('kd_visitor_day',day);
+    }catch(_){sent=false;}
+  }
+  setTimeout(recordVisit,2500);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')recordVisit();});
 })();
 </script>
 </body></html>
