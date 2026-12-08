@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="product-photo-edge-to-edge-2026-12-08-v19">
+<meta name="kandorty-build" content="discount-old-price-cross-2026-12-08-v20">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2469,6 +2469,13 @@ html.kd-order-success-open{overflow:hidden!important}
 #myOrdersModal #kdOrderLookupStatus{font-size:13px;line-height:1.6;min-height:0;overflow-wrap:anywhere}
 #myOrdersModal .kd-order-found-summary{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:13px;padding:0 3px 10px;color:#624c53}
 </style>
+<style id="kd-discount-crossed-price">
+.kd-old-price{position:relative;display:inline-block!important;vertical-align:middle;color:#81797c!important;font-size:.78em;font-weight:600!important;line-height:1.35;padding:1px 3px;white-space:nowrap;text-decoration:none!important;margin-inline-start:7px}
+.kd-old-price::before,.kd-old-price::after{content:"";position:absolute;z-index:1;pointer-events:none;left:0;right:0;top:50%;height:1.6px;background:#b00020;transform:rotate(-12deg);border-radius:2px}
+.kd-old-price::after{transform:rotate(12deg)}
+#products .card-body .kd-old-price{font-size:13px!important}
+#productModal #modalPrice .kd-old-price{font-size:.68em!important}
+</style>
 </head>
 <body>
 <header class="top"><div class="container nav kandorty-menu-header" dir="rtl">
@@ -3451,7 +3458,7 @@ function renderProductCard(p,index=0){
   const imageHtml=p.images?.[0]
     ? productCardPhotoHtml(p,index)
     : `<div style="aspect-ratio:3/4;display:grid;place-items:center;background:#f5f2f3;color:#999">${lang==='ar'?'لا توجد صورة':'No image'}</div>`;
-  const priceHtml=`<div class="price">${moneyHtml(p.salePrice||p.price)}${p.salePrice?`<span class="old">${moneyHtml(p.price)}</span>`:''}</div>`;
+  const priceHtml=`<div class="price">${kdDiscountPriceHtml(p)}</div>`;
   const discountBadge=kandortyIsDiscountProduct(p)?`<span class="kandorty-discount-badge">${lang==='ar'?'تخفيض':'Sale'}</span>`:'';
   const soldOutBadge=sold?`<div class="sold-out-badge">${unavailableLabel(p)}</div>`:'';
   const stockHtml=stockLabel(p)?`<div class="stock-note">${stockLabel(p)}</div>`:'';
@@ -3468,6 +3475,10 @@ function renderProductCard(p,index=0){
     ${priceHtml}
     ${stockHtml}
     <div class="card-actions"><button type="button" class="btn ghost kd-wishlist-toggle" data-wishlist-id="${esc(p.id)}" aria-pressed="false" aria-label="${lang==='ar'?'إضافة للمفضلة':'Add to wishlist'}">♡</button>${addBtn}</div></div></article>`;
+}
+function kdDiscountPriceHtml(p){
+  const sale=kandortyIsDiscountProduct(p);
+  return moneyHtml(sale?p.salePrice:p.price)+(sale?'<del class="old kd-old-price" aria-label="'+(lang==='ar'?'السعر السابق':'Original price')+'">'+moneyHtml(p.price)+'</del>':'');
 }
 function kandortyIsDiscountProduct(p){
   const original=Number(p?.price), sale=Number(p?.salePrice);
@@ -4246,11 +4257,11 @@ function renderRelatedProducts(){
     const photo=image
       ? '<img src="'+esc(productPhotoPreview(image,480))+'" alt="" loading="lazy" decoding="async">'
       : '<span class="kd-related-no-photo">'+(lang==='ar'?'لا توجد صورة':'No image')+'</span>';
-    const price=moneyHtml(sale?x.salePrice:x.price);
+    const price=kdDiscountPriceHtml(x);
     return '<button type="button" class="kd-related-card" data-related-id="'+esc(x.id)+'">'+photo+
       '<span class="kd-related-info"><span class="kd-related-name">'+esc(displayProductName(x))+'</span>'+
       '<span class="kd-related-code">'+esc(publicProductCode(x))+'</span>'+
-      '<span class="kd-related-price">'+price+(sale?'<del>'+moneyHtml(x.price)+'</del>':'')+'</span>'+
+      '<span class="kd-related-price">'+price+'</span>'+
       (isSoldOut(x)?'<span class="kd-related-sold">'+esc(unavailableLabel(x))+'</span>':'')+
       '</span></button>';
   }).join('');
@@ -4297,7 +4308,7 @@ function openProduct(id){
   $('kdVideoTapIndicator')?.classList.remove('kd-flash');
   $('modalName').textContent=displayProductName(p);
   updatePublicProductDetails(p);
-  $('modalPrice').innerHTML=moneyHtml(p.salePrice||p.price);
+  $('modalPrice').innerHTML=kdDiscountPriceHtml(p);
   currentProductImages=Array.isArray(p.images)?p.images.filter(Boolean):[];
   currentProductVideoUrl=String(p.productVideoUrl||p.videoUrl||p.productVideo||'').trim();
   currentProductImageIndex=0;
@@ -4329,7 +4340,7 @@ function openProduct(id){
 
       $('modalName').textContent=displayProductName(fresh);
       updatePublicProductDetails(fresh);
-      $('modalPrice').innerHTML=moneyHtml(fresh.salePrice||fresh.price);
+      $('modalPrice').innerHTML=kdDiscountPriceHtml(fresh);
       currentProductImages=freshImages;
       currentProductVideoUrl=String(fresh.productVideoUrl||fresh.videoUrl||fresh.productVideo||'').trim();
       preloadAdjacentProductImages();
@@ -7438,7 +7449,7 @@ function renderWishlist(){
   $('wishlistItems').innerHTML=list.length?list.map(p=>`<article class="card">
   ${p.images?.[0]?`<img src="${p.images[0]}" alt="" decoding="async">`:`<div style="aspect-ratio:3/4;display:grid;place-items:center;background:#f5f2f3;color:#999">لا توجد صورة</div>`}
   <div class="card-body"><div class="code">${esc(publicProductCode(p))}</div><div class="name">${esc(displayProductName(p))}</div>
-  <div class="price">${moneyHtml(p.salePrice||p.price)}${p.salePrice?`<span class="old">${moneyHtml(p.price)}</span>`:''}</div>
+  <div class="price">${kdDiscountPriceHtml(p)}</div>
   <div class="card-actions"><button class="btn primary" onclick="addToCart('${p.id}')">أضيفي للسلة</button><button class="btn ghost" onclick="toggleWishlist('${p.id}')">حذف</button></div>
   </div></article>`).join(''):'<div class="empty">لا توجد منتجات في المفضلة</div>';
 }
