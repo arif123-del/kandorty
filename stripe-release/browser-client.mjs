@@ -34,7 +34,7 @@ export function stripeCheckoutClient({endpoint,storage,net=fetch,randomBytes=()=
    return {request,state,fingerprint};
  }
  async function post(path,body,headers={}){
-  const checkout=path==='/cod/orders'||path==='/create-checkout-session';
+  const checkout=path==='/cod/orders'||path==='/create-checkout-session'||path==='/cod/recover';
   const options={method:'POST',redirect:'error',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)};
   // Abort a stalled checkout request, then let the storefront safely recover
   // with the same persisted attempt token. Never retry unrelated operations.
@@ -54,7 +54,24 @@ export function stripeCheckoutClient({endpoint,storage,net=fetch,randomBytes=()=
    return data;
   }finally{if(timer!==undefined)clearTimeout(timer);}
  }
+ function archiveCod(r,codKey){
+   if(!validId(r?.order?.id)||r.order.payment!=='cod'||!validSecret(r.receipt)||!validSecret(r.manageToken))throw new Error('invalid_cod_response');
+   storage.setItem('kandorty_stripe_receipt_'+r.order.id,r.receipt);
+   storage.setItem('kandorty_order_manage_'+r.order.id,r.manageToken);
+   storage.removeItem(codKey);
+   return r;
+ }
  return {
+  async recoverCod({customer,items,note='',stagingKey}){
+   const codKey=key+'_cod';
+   const pending=JSON.parse(storage.getItem(codKey)||'null');
+   if(!pending||!(/^[a-f0-9]{64}$/.test(pending.checkoutToken||'')))return null;
+   const {request,state}=checkoutRequest(customer,items,note,codKey);
+   const r=await post('/cod/recover',{...request,checkoutToken:state.checkoutToken},stagingKey?{'X-Staging-Key':stagingKey}:{});
+   if(r?.registered===false)return null;
+   if(r?.registered!==true)throw new Error('invalid_cod_response');
+   return archiveCod(r,codKey);
+  },
   async start({customer,items,note='',expectedDeliveryFils,turnstileToken,stagingKey}){
    const {request,state,fingerprint}=checkoutRequest(customer,items,note,key);
    const result=await post('/create-checkout-session',{...request,expectedDeliveryFils,checkoutToken:state.checkoutToken,...(turnstileToken?{turnstileToken}:{})},stagingKey?{'X-Staging-Key':stagingKey}:{});
@@ -67,9 +84,8 @@ export function stripeCheckoutClient({endpoint,storage,net=fetch,randomBytes=()=
    const codKey=key+'_cod';
    const {request,state}=checkoutRequest(customer,items,note,codKey);
    const r=await post('/cod/orders',{...request,expectedDeliveryFils,checkoutToken:state.checkoutToken,...(turnstileToken?{turnstileToken}:{})},stagingKey?{'X-Staging-Key':stagingKey}:{});
-   if(!validId(r?.order?.id)||r.order.payment!=='cod'||!validSecret(r.receipt)||!validSecret(r.manageToken))throw new Error('invalid_cod_response');
    // Never acknowledge a COD order or delete its retry key without a matching server receipt.
-   storage.setItem('kandorty_stripe_receipt_'+r.order.id,r.receipt);storage.setItem('kandorty_order_manage_'+r.order.id,r.manageToken);storage.removeItem(codKey);return r;
+   return archiveCod(r,codKey);
   },
   savedRequests(method){
    const state=JSON.parse(storage.getItem(method==='card'?key:key+'_cod')||'null');
