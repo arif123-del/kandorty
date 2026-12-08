@@ -1,12 +1,37 @@
 // Invoked only by the generated, unpublished storefront candidate.
-import {stripeCheckoutClient} from './browser-client.mjs?v=delivery1';
-export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,confirmResume,getTurnstileToken,endpoint='https://kandorty-stripe-release.aliyajan200011.workers.dev'}){
+import {stripeCheckoutClient} from './browser-client.mjs?v=checkout-retry-20261208';
+export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,confirmResume,getTurnstileToken,onProgress=()=>{},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),endpoint='https://kandorty-stripe-release.aliyajan200011.workers.dev'}){
  const client=stripeCheckoutClient({endpoint,storage,net});
  async function submit(method,order){
+  const report=(phase,attempt)=>{try{onProgress(phase,attempt);}catch(_){}};
+  const recoverable=error=>{
+   const message=String(error?.message||'');
+   // Explicit transient failures only. Do not retry validation, disabled checkout,
+   // declined resume, cancelled verification, or permanent widget configuration.
+   if(['110100','110110','110200','200100'].some(code=>message.endsWith(':'+code)))return false;
+   return ['anti_bot_failed','anti_bot_unavailable','anti_bot_expired','anti_bot_timeout',
+    'checkout_transport_error','checkout_response_unavailable','service_unavailable',
+    'stripe_unavailable','database_busy','database_unavailable','database_auth_failed',
+    'write_conflict','invalid_checkout_response','invalid_cod_response'].includes(message)
+    ||message.startsWith('anti_bot_failed:')||message.startsWith('database_token_')
+    ||message==='database_firestore_fetch'||message==='database_firestore_parse';
+  };
   const send=async request=>{
-   const turnstileToken=await getTurnstileToken();
-   if(!turnstileToken)throw new Error('anti_bot_required');
-   return client[method]({...request,turnstileToken});
+   // Reuse the same persisted checkout token through every network retry.
+   // Obtain a fresh single-use Turnstile proof for each request.
+   for(let attempt=1;attempt<=3;attempt++){
+    try{
+     report('verifying',attempt);
+     const turnstileToken=await getTurnstileToken();
+     if(!turnstileToken)throw new Error('anti_bot_required');
+     report('submitting',attempt);
+     return await client[method]({...request,turnstileToken});
+    }catch(error){
+     if(attempt===3||!recoverable(error))throw error;
+     report('retrying',attempt+1);
+     await wait(attempt===1?900:1800);
+    }
+   }
   };
   try{return await send({customer:order.customer,items:order.items,note:order.notes||'',expectedDeliveryFils:Math.round(order.deliveryFee*100)});}
   catch(error){
@@ -26,7 +51,7 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
   async start(order){
    const result=await submit('start',order);
    if(!result)return;
-   if(result.url){const u=new URL(result.url);if(u.protocol!=='https:'||u.hostname!=='checkout.stripe.com')throw new Error('invalid_checkout_url');redirect(u.href);return;}
+   if(result.url){const u=new URL(result.url);if(u.protocol!=='https:'||u.hostname!=='checkout.stripe.com')throw new Error('invalid_checkout_url');redirect(u.href);return {redirecting:true};}
    return this.finish();
   },
   async startCod(order){
@@ -48,8 +73,9 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
  };
 }
 let turnstileLoader;
+export async function prepareCheckoutVerification(document=globalThis.document){return loadTurnstile(document);}
 async function loadTurnstile(document){
- if(globalThis.turnstile?.render)return;
+ if(globalThis.turnstile?.render){await new Promise(resolve=>globalThis.turnstile.ready?globalThis.turnstile.ready(resolve):resolve());return;}
  if(!turnstileLoader){
   turnstileLoader=new Promise((resolve,reject)=>{
    const script=document.createElement('script');
