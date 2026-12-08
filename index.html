@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="checkout-inline-verification-2026-12-08-v17">
+<meta name="kandorty-build" content="checkout-onload-2026-12-08-v18">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -5841,7 +5841,7 @@ function getCheckoutVerification(module){
   return checkoutVerification;
 }
 function loadCheckoutModule(){
-  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=inline-verification-20261208').catch(error=>{checkoutModulePromise=null;console.warn('Checkout module load failed:',error);throw new Error('checkout_module_unavailable');});
+  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=onload-verification-20261208-v18').catch(error=>{checkoutModulePromise=null;console.warn('Checkout module load failed:',error);throw new Error('checkout_module_unavailable');});
   return checkoutModulePromise;
 }
 function warmCheckoutVerification(){
