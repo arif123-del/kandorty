@@ -9,11 +9,11 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
    // Explicit transient failures only. Do not retry validation, disabled checkout,
    // declined resume, cancelled verification, or permanent widget configuration.
    if(['110100','110110','110200','200100'].some(code=>message.endsWith(':'+code)))return false;
-   return ['anti_bot_failed','anti_bot_unavailable','anti_bot_expired','anti_bot_timeout',
+   return ['anti_bot_failed','anti_bot_expired',
     'checkout_transport_error','checkout_response_unavailable','service_unavailable',
     'stripe_unavailable','database_busy','database_unavailable','database_auth_failed',
     'write_conflict','invalid_checkout_response','invalid_cod_response'].includes(message)
-    ||message.startsWith('anti_bot_failed:')||message.startsWith('database_token_')
+    ||message.startsWith('database_token_')
     ||message==='database_firestore_fetch'||message==='database_firestore_parse';
   };
   const send=async request=>{
@@ -39,7 +39,7 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
       try{report('recovering',attempt);recovered=await client.recoverCod(request);}catch(recoveryError){if(recoveryError.message==='checkout_conflict')throw recoveryError;}
       if(recovered)return recovered;
      }
-     if(attempt===3||!recoverable(error))throw error;
+     if(attempt===3||!recoverable(error)||error.message==='anti_bot_failed'&&attempt>=2)throw error;
      report('retrying',attempt+1);
      await wait(attempt===1?900:1800);
     }
@@ -182,3 +182,68 @@ export async function turnstileToken(sitekey,document=globalThis.document){
   }catch(error){console.warn('Turnstile render error:',error);done(null,'anti_bot_unavailable');}
  });
 }
+
+ // Inline checkout verification: start while the customer fills the form,
+ // consume each genuine token once, and bound waiting after confirmation.
+ export function createCheckoutVerification({sitekey,host,status,document=globalThis.document,language=()=>document.documentElement.lang==='en'?'en':'ar',now=()=>Date.now()}){
+  let current=null;
+  const message=(ar,en)=>{if(status)status.textContent=language()==='ar'?ar:en;};
+  const remove=state=>{
+   clearTimeout(state.timer);
+   if(state.widget!==undefined){try{globalThis.turnstile.remove(state.widget);}catch(_){}}
+   state.slot?.remove();
+  };
+  function end(state,error,token){
+   if(state.done)return;
+   state.done=true;state.error=error;state.token=token;state.issued=now();
+   clearTimeout(state.timer);
+   if(error){remove(state);message('تعذر التحقق الأمني ('+error+'). اضغطي تأكيد الطلب للمحاولة مجدداً.','Security verification failed ('+error+'). Confirm again to retry.');state.reject(new Error(error));}
+   else{message('تم التحقق الأمني ✓','Security verification complete ✓');state.resolve(token);}
+  }
+  function discard(){
+   if(!current)return;
+   const state=current;current=null;
+   if(!state.done){state.done=true;state.reject(new Error('anti_bot_cancelled'));}
+   remove(state);
+  }
+  function prepare(){
+   if(current&&!current.done)return current;
+   if(current?.token&&now()-current.issued<240000)return current;
+   discard();
+   const state={done:false,widget:undefined,token:null,error:null,issued:0};
+   state.promise=new Promise((resolve,reject)=>{state.resolve=resolve;state.reject=reject;});
+   state.promise.catch(()=>{});
+   current=state;
+   message('جارٍ التحقق الأمني…','Checking security…');
+   (async()=>{
+    try{
+     await loadTurnstile(document);
+     if(current!==state||state.done)return;
+     const slot=document.createElement('div');state.slot=slot;
+     host.append(slot);
+     const api=globalThis.turnstile;
+     state.widget=api.render(slot,{
+      sitekey,action:'checkout',size:'flexible',language:language(),
+      appearance:'always',execution:'render',retry:'never','refresh-expired':'manual','refresh-timeout':'manual',
+      callback:token=>{if(typeof token==='string'&&token)end(state,null,token);else end(state,'anti_bot_required');},
+      'error-callback':code=>{const detail=String(code||'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,30);end(state,'anti_bot_failed:'+detail);return true;},
+      'timeout-callback':()=>end(state,'anti_bot_timeout'),
+      'unsupported-callback':()=>end(state,'anti_bot_unsupported'),
+      'expired-callback':()=>{if(current===state){discard();prepare();}}
+     });
+     if(current!==state||state.error)remove(state);
+    }catch(error){end(state,error?.message==='anti_bot_unavailable'?'anti_bot_unavailable':'anti_bot_render_failed');}
+   })();
+   return state;
+  }
+  return {
+   prepare(){prepare();},
+   async take(){
+    const state=prepare();
+    if(!state.done&&!state.timer)state.timer=setTimeout(()=>end(state,'anti_bot_timeout'),30000);
+    try{return await state.promise;}
+    finally{if(current===state){current=null;remove(state);}}
+   },
+   close(){discard();if(status)status.textContent='';}
+  };
+ }
