@@ -87,24 +87,45 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
 let turnstileLoader;
 export async function prepareCheckoutVerification(document=globalThis.document){return loadTurnstile(document);}
 async function loadTurnstile(document){
- if(globalThis.turnstile?.render){await new Promise(resolve=>globalThis.turnstile.ready?globalThis.turnstile.ready(resolve):resolve());return;}
- if(!turnstileLoader){
-  turnstileLoader=new Promise((resolve,reject)=>{
-   const script=document.createElement('script');
-   script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-   script.async=true;
-   let timer;
-   const fail=()=>{clearTimeout(timer);script.remove();reject(new Error('anti_bot_unavailable'));};
-   timer=setTimeout(fail,20000);
-   script.onload=()=>{
-    if(!globalThis.turnstile?.ready){fail();return;}
-    globalThis.turnstile.ready(()=>{clearTimeout(timer);resolve();});
-   };
-   script.onerror=fail;
-   document.head.append(script);
-  }).catch(error=>{turnstileLoader=null;throw error;});
- }
- await turnstileLoader;
+ if(turnstileLoader)return turnstileLoader;
+ turnstileLoader=new Promise((resolve,reject)=>{
+  let settled=false,script,created=false,timer,poll;
+  const finish=(error)=>{
+   if(settled)return;settled=true;
+   clearTimeout(timer);clearInterval(poll);
+   if(error){if(created)script?.remove();reject(new Error(error));}
+   else resolve();
+  };
+  // An async script can expose its API before ready() accepts callbacks.
+  // Wait for the explicit renderer and retry readiness rather than allowing
+  // a browser-specific exception to escape as an unknown checkout failure.
+  let waiting=false;
+  const check=()=>{
+   if(settled||waiting)return;
+   const api=globalThis.turnstile;
+   if(typeof api?.render!=='function')return;
+   if(typeof api.ready!=='function'){finish();return;}
+   waiting=true;
+   try{api.ready(()=>finish());}
+   catch(_){waiting=false;}
+  };
+  timer=setTimeout(()=>finish('anti_bot_unavailable'),20000);
+  poll=setInterval(check,200);
+  try{
+   if(typeof globalThis.turnstile?.render!=='function'){
+    script=document.querySelector('script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]');
+    if(!script){
+     script=document.createElement('script');
+     script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+     script.async=true;created=true;
+     script.addEventListener('error',()=>finish('anti_bot_unavailable'),{once:true});
+     document.head.append(script);
+    }
+   }
+   check();
+  }catch(_){finish('anti_bot_unavailable');}
+ }).catch(error=>{turnstileLoader=null;throw error;});
+ return turnstileLoader;
 }
 export async function turnstileToken(sitekey,document=globalThis.document){
  if(typeof sitekey!=='string'||!sitekey||sitekey==='NOT_CONFIGURED')throw new Error('anti_bot_not_configured');
