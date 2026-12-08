@@ -34,8 +34,25 @@ export function stripeCheckoutClient({endpoint,storage,net=fetch,randomBytes=()=
    return {request,state,fingerprint};
  }
  async function post(path,body,headers={}){
-  const r=await net(endpoint+path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
-  const data=await r.json();if(!r.ok)throw new Error(data.error||'stripe_unavailable');return data;
+  const checkout=path==='/cod/orders'||path==='/create-checkout-session';
+  const options={method:'POST',redirect:'error',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)};
+  // Abort a stalled checkout request, then let the storefront safely recover
+  // with the same persisted attempt token. Never retry unrelated operations.
+  const controller=checkout&&typeof AbortController==='function'?new AbortController():null;
+  let timer;
+  if(controller){options.signal=controller.signal;timer=setTimeout(()=>controller.abort(),35000);}
+  try{
+   let r;
+   try{r=await net(endpoint+path,options);}catch(error){if(checkout)throw new Error('checkout_transport_error');throw error;}
+   let data;
+   try{data=await r.json();}catch(error){
+    if(checkout&&r.status!==429)throw new Error('checkout_response_unavailable');
+    if(checkout&&r.status===429)throw new Error('rate_limited');
+    throw error;
+   }
+   if(!r.ok)throw new Error(data?.error||(r.status===429?'rate_limited':r.status>=500?'service_unavailable':'stripe_unavailable'));
+   return data;
+  }finally{if(timer!==undefined)clearTimeout(timer);}
  }
  return {
   async start({customer,items,note='',expectedDeliveryFils,turnstileToken,stagingKey}){
