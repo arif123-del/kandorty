@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="checkout-ready-2026-12-08-v16">
+<meta name="kandorty-build" content="checkout-inline-verification-2026-12-08-v17">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2990,6 +2990,10 @@ html.kd-order-success-open{overflow:hidden!important}
 <div style="display:flex;justify-content:space-between"><span>الإجمالي مع التوصيل</span><strong id="checkoutGrandTotal">0 د.إ</strong></div>
 <div id="stripeDeliveryNotice" style="font-size:12px;color:#8b311e" hidden>عند الدفع بالبطاقة، رسوم التوصيل مشمولة في المبلغ المدفوع بالبطاقة.</div>
 </div>
+<div id="kdCheckoutVerification" class="full" style="padding:8px 0">
+  <div id="kdCheckoutVerificationHost" style="width:100%;min-width:0;max-width:400px;margin:0 auto"></div>
+  <div id="kdCheckoutVerificationStatus" role="status" aria-live="polite" style="font-size:12px;line-height:1.6;text-align:center;overflow-wrap:anywhere;color:#675359"></div>
+</div>
 <div id="checkoutStatus" class="full" role="status" aria-live="polite" style="min-height:22px;font-size:13px;font-weight:700"></div>
 <button id="confirmOrderBtn" class="btn primary full" type="button">تأكيد الطلب</button>
 <button class="btn ghost full" type="button" id="whatsappOrderBtn">إرسال الطلب عبر WhatsApp</button>
@@ -5805,7 +5809,7 @@ function removeCart(id){
   saveCart();
 }
 function closeCart(){$('cartModal').classList.add('hidden')}
-function closeCheckout(){$('checkoutModal').classList.add('hidden')}
+function closeCheckout(){$('checkoutModal').classList.add('hidden');checkoutVerificationEpoch++;checkoutVerification?.close();checkoutVerification=null;}
 document.getElementById('paymentMethod')?.addEventListener('change',refreshCheckoutDelivery);
 document.querySelectorAll('input[name="paymentChoiceVisual"]').forEach(el=>el.addEventListener('change',()=>setTimeout(refreshCheckoutDelivery,0)));
 
@@ -5826,12 +5830,27 @@ let checkoutSubmitting=false;
 let checkoutRedirecting=false;
 let checkoutPhase='prepare';
 let checkoutModulePromise;
+let checkoutVerification=null,checkoutVerificationEpoch=0;
+function getCheckoutVerification(module){
+  if(!checkoutVerification)checkoutVerification=module.createCheckoutVerification({
+    sitekey:'0x4AAAAAAFroUm7gBp-V9_Ta',
+    host:$('kdCheckoutVerificationHost'),
+    status:$('kdCheckoutVerificationStatus'),
+    language:()=>lang==='en'?'en':'ar'
+  });
+  return checkoutVerification;
+}
 function loadCheckoutModule(){
-  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=checkout-ready-20261208').catch(error=>{checkoutModulePromise=null;console.warn('Checkout module load failed:',error);throw new Error('checkout_module_unavailable');});
+  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=inline-verification-20261208').catch(error=>{checkoutModulePromise=null;console.warn('Checkout module load failed:',error);throw new Error('checkout_module_unavailable');});
   return checkoutModulePromise;
 }
 function warmCheckoutVerification(){
-  loadCheckoutModule().then(m=>m.prepareCheckoutVerification()).catch(error=>console.warn('Checkout verification preload:',error));
+  const epoch=checkoutVerificationEpoch;
+  $('kdCheckoutVerificationStatus').textContent=lang==='ar'?'جارٍ تجهيز التحقق الأمني…':'Preparing security verification…';
+  loadCheckoutModule().then(m=>{
+    if(epoch!==checkoutVerificationEpoch||$('checkoutModal').classList.contains('hidden'))return;
+    getCheckoutVerification(m).prepare();
+  }).catch(error=>console.warn('Checkout verification preload:',error));
 }
 function updateCheckoutProgress(phase,attempt){
   if(!checkoutSubmitting)return;
@@ -5984,7 +6003,8 @@ async function submitCheckoutOrder(){
         :configuration
         ?(ar?'تعذر إعداد التحقق الأمني. يرجى التواصل مع المتجر.':'Security verification is unavailable. Please contact the store.')
         :(ar?'تعذر إكمال التحقق الأمني. حاولي مجدداً أو افتحي المتجر في متصفح Chrome أو Safari.':'Security verification could not finish. Try again or open the store in Chrome or Safari.');
-      checkoutMessage(message+(code?' ('+code+')':''),true);
+      const reason=code||msg;
+      checkoutMessage(message+' ('+reason+')',true);
       return;
     }
     if(['inventory_not_configured','inventory_total_not_configured','invalid_stock','missing_product_version','insufficient_stock',
@@ -6107,7 +6127,7 @@ async function copyConfirmedOrderCode(){
 }
 let secureStripePromise;
 function secureStripeFlow(){
-  if(!secureStripePromise)secureStripePromise=loadCheckoutModule().then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
+  if(!secureStripePromise)secureStripePromise=loadCheckoutModule().then(module=>module.createStorefrontStripe({
     storage:{
       getItem:key=>localStorage.getItem(key),
       removeItem:key=>localStorage.removeItem(key),
@@ -6125,7 +6145,7 @@ function secureStripeFlow(){
       }
     },redirect:url=>window.location.assign(url),
     confirmResume:()=>{checkoutMessage('');return window.confirm(lang==='ar'?'توجد محاولة سابقة ببيانات مختلفة. هل تريدين متابعة الطلب السابق ببياناته الأصلية؟':'A previous checkout already exists with different details. Resume it with its original details?');},
-    getTurnstileToken:()=>turnstileToken('0x4AAAAAAFroUm7gBp-V9_Ta'),
+    getTurnstileToken:()=>getCheckoutVerification(module).take(),
     onProgress:updateCheckoutProgress,
     confirmed:order=>{
       checkoutPhase='confirmed';
