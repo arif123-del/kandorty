@@ -858,9 +858,9 @@ html{scroll-behavior:smooth}body{background:linear-gradient(180deg,#fff 0,#fffaf
 #adminModal .modal-head{max-width:none!important}
 #adminOrdersTab .customer-folder-list{display:grid!important;gap:10px!important;width:100%!important}
 #adminOrdersTab .customer-folder-card{width:100%!important;max-width:none!important;text-align:right;box-sizing:border-box}
-#adminOrdersTab .admin-cancel-history{margin-top:22px;border:1px solid #e9d5d9;border-radius:12px;background:#fff8f8;padding:12px;color:#802033}
-#adminOrdersTab .admin-cancel-history>summary{cursor:pointer;font-weight:800;line-height:1.7}
-#adminOrdersTab .admin-cancel-history-list{margin-top:12px;max-height:55vh;overflow:auto}
+#adminCancelledTab .admin-cancel-history{margin-top:22px;border:1px solid #e9d5d9;border-radius:12px;background:#fff8f8;padding:12px;color:#802033}
+#adminCancelledTab .admin-cancel-history>summary{cursor:pointer;font-weight:800;line-height:1.7}
+#adminCancelledTab .admin-cancel-history-list{margin-top:12px;max-height:55vh;overflow:auto}
 @media(max-width:560px){#adminModal>.modal-card{padding:10px 12px max(22px,env(safe-area-inset-bottom))!important}}
 </style>
 <style id="kandorty-one-customer-scroll-stability">
@@ -1006,6 +1006,7 @@ html{scroll-behavior:smooth}body{background:linear-gradient(180deg,#fff 0,#fffaf
   #adminList .admin-item .grow,#adminDiscountsList .admin-item .grow{font-size:14px;line-height:1.45}
 }
 </style>
+<style>#adminCancelledTab .customer-file-order{background:white;border:1px solid #e7d6dc;border-radius:15px;padding:14px;margin:12px 0}#adminCancelledTab .customer-file-order-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}#adminCancelledTab .customer-file-status.cancelled{color:#a11c29;background:#ffe7e7;padding:5px 9px;border-radius:7px}#adminCancelledTab .admin-cancel-history-list{max-height:none;overflow:visible}#adminOrdersTab .customer-file-summary{grid-template-columns:repeat(2,minmax(0,1fr))}</style>
 </head>
 <body>
 <header class="top"><div class="container nav">
@@ -1113,6 +1114,7 @@ html{scroll-behavior:smooth}body{background:linear-gradient(180deg,#fff 0,#fffaf
     <button type="button" class="tab" onclick="showAdminTab('list',this)">المنتجات</button>
     <button type="button" class="tab" onclick="showAdminTab('discounts',this)">🏷️ تخفيضات</button>
     <button type="button" id="ordersTabBtn" class="tab" onclick="showAdminTab('orders',this)">الطلبات <span id="newOrderTabCount" class="header-count" style="display:none">0</span></button>
+    <button type="button" id="cancelledTabBtn" class="tab" onclick="showAdminTab('cancelled',this)">الطلبات الملغاة <span id="cancelledTabCount" class="header-count" style="display:none">0</span></button>
     <button type="button" id="customersTabBtn" class="tab" onclick="showAdminTab('customers',this)">العملاء <span id="customersTabCount" class="header-count" style="display:none">0</span></button>
     <button type="button" id="visitorsTabBtn" class="tab" onclick="showAdminTab('visitors',this)">إحصائيات الزوار</button>
     <button type="button" class="tab" onclick="showAdminTab('banner',this)">بانر الرئيسية</button>
@@ -1200,13 +1202,14 @@ html{scroll-behavior:smooth}body{background:linear-gradient(180deg,#fff 0,#fffaf
   <div id="adminDiscountsList" class="admin-list"></div>
 </div>
 <div id="adminOrdersTab" class="hidden">
-<div id="adminCancellationRequests" role="status" aria-live="polite"></div>
+
 <div id="ordersFoldersView"><div class="order-folder-hint">اختاري ملف العميل لعرض جميع طلباته وبياناته وصور المنتجات.</div><div id="ordersList" class="customer-folder-list"></div></div>
 <section id="ordersCustomerFileView" class="hidden" aria-label="ملف طلبات العميل"><div class="customer-file-header">
 <button type="button" class="customer-file-back" onclick="backToOrderFolders()">➜ رجوع إلى الطلبات</button>
 <div class="customer-file-heading" id="ordersCustomerHeading" aria-live="polite"></div></div>
 <div id="ordersCustomerContents"></div></section>
 </div>
+<section id="adminCancelledTab" class="hidden" dir="rtl"><h3>الطلبات الملغاة</h3><div id="adminCancellationRequests" role="status" aria-live="polite"></div></section>
 <section id="adminVisitorsTab" class="hidden" dir="rtl">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"><h3 style="margin:0">إحصائيات الزوار</h3><button type="button" class="btn ghost" id="kdRefreshVisitors" onclick="loadVisitorStats()">تحديث</button></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
@@ -2084,17 +2087,18 @@ function showAdminTab(name,btn){
   if(activeAdminTab==='orders'&&selectedOrdersCustomer)
     adminTabPositions.orders=ordersFolderSavedScroll;
   activeAdminTab=name;
-  ['Form','List','Discounts','Orders','Customers','Visitors','Banner','Categories','Video','Settings','Backup']
+  ['Form','List','Discounts','Orders','Cancelled','Customers','Visitors','Banner','Categories','Video','Settings','Backup']
     .forEach(x=>$('admin'+x+'Tab').classList.add('hidden'));
   $('admin'+name[0].toUpperCase()+name.slice(1)+'Tab').classList.remove('hidden');
   document.querySelectorAll('.admin-tabs .tab').forEach(x=>x.classList.remove('active'));
   if(btn)btn.classList.add('active');
-  const labels={form:'إضافة منتج',list:'المنتجات',discounts:'تخفيضات',orders:'الطلبات',customers:'العملاء',visitors:'إحصائيات الزوار',banner:'بانر الرئيسية',categories:'صور الأقسام',video:'فيديو الرئيسية',settings:'الإعدادات',backup:'نسخة احتياطية'};
+  const labels={form:'إضافة منتج',list:'المنتجات',discounts:'تخفيضات',orders:'الطلبات',cancelled:'الطلبات الملغاة',customers:'العملاء',visitors:'إحصائيات الزوار',banner:'بانر الرئيسية',categories:'صور الأقسام',video:'فيديو الرئيسية',settings:'الإعدادات',backup:'نسخة احتياطية'};
   if($('adminCurrentSection'))$('adminCurrentSection').textContent=labels[name]||'';
   closeAdminMenu();
   if(name==='list')renderAdminList();
   if(name==='discounts')renderDiscountList();
   if(name==='orders'){selectedOrdersCustomer=null;selectedOrdersOrderId=null;renderOrders();clearNewOrderBadges();}
+  if(name==='cancelled')renderAdminCancellationRequests();
   if(name==='customers')renderCustomers();
   if(name==='visitors')loadVisitorStats();
   if(name==='banner')loadBannerAdmin();
@@ -3140,14 +3144,15 @@ function renderAdminCancellationRequests(){
   const canceled=(Array.isArray(orders)?orders:[]).filter(isCancelledOrder).sort((a,b)=>
     cancellationDate(b).localeCompare(cancellationDate(a))||
     String(b.createdAt||'').localeCompare(String(a.createdAt||'')));
-  if(!canceled.length){box.innerHTML='';return;}
+  const badge=$('cancelledTabCount');if(badge){badge.textContent=String(canceled.length);badge.style.display=canceled.length?'':'none';}
+  if(!canceled.length){box.innerHTML='<div class="empty">لا توجد طلبات ملغاة</div>';return;}
   // Keep the section expanded on first render, while respecting a manual collapse.
   const expanded=box.querySelector('details')?.open??true;
   const latest=canceled[0],latestCustomer=latest?.customerEdit?.customer?.name||latest?.customer?.name||latest?.customerName||'العميل';
   box.innerHTML=`<details class="admin-cancel-history" ${expanded?'open':''}>
     <summary>🔔 الطلبات الملغاة (${canceled.length}) — آخر إلغاء: ${esc(latest.id||'-')} · ${esc(latestCustomer)}</summary>
     <div class="admin-cancel-history-list">
-    ${canceled.slice(0,40).map(order=>{
+    ${canceled.map(order=>{
       const name=order.customerEdit?.customer?.name||order.customer?.name||order.customerName||'العميل';
       const date=cancellationDate(order);
       const byCustomer=isCustomerCancellation(order);
@@ -3155,10 +3160,11 @@ function renderAdminCancellationRequests(){
         <b>🔔 ${byCustomer?'ألغى العميل الطلب':'تم إلغاء الطلب'} رقم ${esc(order.id||'-')}</b>
         <div>العميل: ${esc(name)}</div>
         ${date?`<small>وقت الإلغاء: ${esc(new Date(date).toLocaleString('ar-AE'))}</small>`:''}
+        ${orderCustomerHistoryCard(order)}
         ${order.payment==='card'?'<div style="font-size:12px;font-weight:700;color:#a1282f">⚠️ الدفع بالبطاقة: راجعي حالة الاسترداد في Stripe</div>':''}
       </div>`;
     }).join('')}
-    ${canceled.length>40?'<small>تظهر الطلبات الأخرى ضمن ملفات العملاء.</small>':''}
+
     </div>
   </details>`;
 }
@@ -3755,7 +3761,7 @@ function buildOrderCustomerGroups(){
   const groups=new Map();
   const profiles=new Map();
   registeredCustomers.forEach(p=>{const key=normalizeOrderPhone(p.phone||'');if(key)profiles.set(key,p);});
-  orders.forEach(raw=>{
+  orders.filter(raw=>!isCancelledOrder(raw)).forEach(raw=>{
     const o=effectiveOrderView(raw),customer=o.customer||{};
     const phone=String(customer.phone||'').trim(),normalized=normalizeOrderPhone(phone);
     const key=normalized?'phone:'+normalized:'order:'+String(o.id||'');
@@ -3830,7 +3836,7 @@ function renderOpenedOrdersCustomer(){
   const file=$('ordersCustomerFileView'),content=$('ordersCustomerContents');
   if(!file||!content)return;
   const group=orderCustomerGroups.get(selectedOrdersCustomer);
-  if(!group){selectedOrdersCustomer=null;selectedOrdersOrderId=null;file.classList.add('hidden');$('ordersFoldersView')?.classList.remove('hidden');return;}
+  if(!group){selectedOrdersCustomer=null;selectedOrdersOrderId=null;file.classList.add('hidden');$('ordersFoldersView')?.classList.remove('hidden');renderOrders();return;}
   // Display one customer's orders vertically, each with its own status and items.
   const card=ordersAdminScroll();
   const wasVisible=!file.classList.contains('hidden');
@@ -3841,7 +3847,7 @@ function renderOpenedOrdersCustomer(){
   content.innerHTML=`<div class="customer-only-file-shell">
     <div class="customer-file-summary">
       <div><b>${group.history.length}</b><small>عدد الطلبات</small></div>
-      <div><b>${group.cancelled}</b><small>طلبات ملغاة</small></div>
+      
       <div><b>${group.registered?'✓':'—'}</b><small>حساب هاتف</small></div>
     </div>
     ${group.history.length?renderOrderCustomerHtml(effectiveOrderView(group.history[0])):''}
