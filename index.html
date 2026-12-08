@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="my-orders-search-2026-12-08-v13">
+<meta name="kandorty-build" content="checkout-single-tap-2026-12-08-v14">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2990,7 +2990,7 @@ html.kd-order-success-open{overflow:hidden!important}
 <div style="display:flex;justify-content:space-between"><span>الإجمالي مع التوصيل</span><strong id="checkoutGrandTotal">0 د.إ</strong></div>
 <div id="stripeDeliveryNotice" style="font-size:12px;color:#8b311e" hidden>عند الدفع بالبطاقة، رسوم التوصيل مشمولة في المبلغ المدفوع بالبطاقة.</div>
 </div>
-<div id="checkoutStatus" class="full" style="min-height:22px;font-size:13px;font-weight:700"></div>
+<div id="checkoutStatus" class="full" role="status" aria-live="polite" style="min-height:22px;font-size:13px;font-weight:700"></div>
 <button id="confirmOrderBtn" class="btn primary full" type="button">تأكيد الطلب</button>
 <button class="btn ghost full" type="button" id="whatsappOrderBtn">إرسال الطلب عبر WhatsApp</button>
 </form>
@@ -5820,8 +5820,24 @@ $('checkoutOpenBtn').onclick=()=>{
   $('customerLocation').value=customerProfile.location||'';
   closeCart();
   $('checkoutModal').classList.remove('hidden');
+  warmCheckoutVerification();
 }
 let checkoutSubmitting=false;
+let checkoutRedirecting=false;
+let checkoutModulePromise;
+function loadCheckoutModule(){
+  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=checkout-retry-20261208').catch(error=>{checkoutModulePromise=null;throw error;});
+  return checkoutModulePromise;
+}
+function warmCheckoutVerification(){
+  loadCheckoutModule().then(m=>m.prepareCheckoutVerification()).catch(error=>console.warn('Checkout verification preload:',error));
+}
+function updateCheckoutProgress(phase,attempt){
+  if(!checkoutSubmitting)return;
+  const ar=lang==='ar';
+  const message=phase==='retrying'?(ar?'جارٍ إعادة المحاولة تلقائياً، يرجى الانتظار…':'Retrying automatically. Please wait…'):phase==='verifying'?(ar?'جارٍ التحقق الأمني…':'Checking security…'):(ar?'جارٍ تسجيل طلبك، لا تضغطي مرة أخرى…':'Registering your order. Please do not tap again…');
+  checkoutMessage(message);
+}
 
 function checkoutMessage(message,isError=false){
   const el=$('checkoutStatus');
@@ -5848,7 +5864,7 @@ function validateCheckoutFields(){
 }
 
 async function submitCheckoutOrder(){
-  if(checkoutSubmitting)return;
+  if(checkoutSubmitting||checkoutRedirecting)return;
   checkoutMessage('');
 
   const rows=cartData();
@@ -5895,6 +5911,8 @@ async function submitCheckoutOrder(){
     confirmBtn.textContent=lang==='ar'?'جارٍ تأكيد الطلب...':'Confirming order...';
   }
 
+  try{
+  checkoutMessage(lang==='ar'?'جارٍ تأكيد طلبك، يرجى الانتظار…':'Confirming your order. Please wait…');
   const subtotal=kandortyCartSubtotal(rows);
   const deliveryFee=deliveryCharge();
   const total=subtotal+deliveryFee;
@@ -5932,15 +5950,18 @@ async function submitCheckoutOrder(){
   };
 
   customerProfile={name:order.customer.name,phone:order.customer.phone,location:order.customer.location};
-  saveCustomerProfile();
+  try{saveCustomerProfile();}catch(error){console.warn('Customer profile cache unavailable:',error);}
   if(customerAuthUser?.phoneNumber){
     saveCustomerProfileToCloud().catch(error=>console.warn('Cloud profile save skipped:',error));
   }
 
-  try{
     if(order.payment==='card'){
       checkoutMessage(lang==='ar'?'جارٍ فتح صفحة الدفع الآمن...':'Opening secure payment page...');
-      await (await secureStripeFlow()).start(order);
+      const result=await (await secureStripeFlow()).start(order);
+      if(result?.redirecting){
+        checkoutRedirecting=true;
+        checkoutMessage(lang==='ar'?'جارٍ الانتقال إلى صفحة الدفع…':'Opening payment page…');
+      }
       return;
     }
 
@@ -5980,13 +6001,16 @@ async function submitCheckoutOrder(){
       checkoutMessage(lang==='ar'?'تعذرت متابعة الطلب السابق. تواصلي مع المتجر للتحقق من حالته.':'The earlier order could not be resumed. Contact the store to check its status.',true);
       return;
     }
-    checkoutMessage(lang==='ar'?'تعذر تسجيل الطلب. حاولي مرة أخرى.':'Could not submit the order. Please try again.',true);
-    alert((lang==='ar'?'❌ لم يتم تسجيل الطلب.\n\n':'❌ Order was not registered.\n\n')+msg);
+    if(msg==='rate_limited'){
+      checkoutMessage(lang==='ar'?'محاولات كثيرة. انتظري قليلاً ثم تحققي من طلباتك قبل المحاولة مجدداً.':'Too many requests. Wait briefly and check your orders before retrying.',true);
+      return;
+    }
+    checkoutMessage(lang==='ar'?'لم نتمكن من تأكيد نتيجة الطلب. تحققي من طلباتك أو أعيدي المحاولة بنفس البيانات.':'We could not confirm the order result. Check My Orders or retry with the same details.',true);
   }finally{
     checkoutSubmitting=false;
     if(confirmBtn){
-      confirmBtn.disabled=false;
-      confirmBtn.textContent=lang==='ar'?'تأكيد الطلب':'Confirm order';
+      confirmBtn.disabled=checkoutRedirecting;
+      confirmBtn.textContent=checkoutRedirecting?(lang==='ar'?'جارٍ فتح الدفع…':'Opening payment…'):(lang==='ar'?'تأكيد الطلب':'Confirm order');
     }
   }
 }
@@ -5996,6 +6020,13 @@ $('checkoutForm').onsubmit=e=>{
   submitCheckoutOrder();
 };
 $('confirmOrderBtn').onclick=submitCheckoutOrder;
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&checkoutRedirecting){
+    checkoutRedirecting=false;checkoutSubmitting=false;
+    $('confirmOrderBtn').disabled=false;
+    $('confirmOrderBtn').textContent=lang==='ar'?'تأكيد الطلب':'Confirm order';
+  }
+});
 
 function showOrderConfirmation(order){
   // Called only by the existing server-confirmed receipt callback, never by a
@@ -6053,10 +6084,11 @@ async function copyConfirmedOrderCode(){
 }
 let secureStripePromise;
 function secureStripeFlow(){
-  if(!secureStripePromise)secureStripePromise=import('./stripe-release/storefront-integration.mjs?v=verification-20261208').then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
+  if(!secureStripePromise)secureStripePromise=loadCheckoutModule().then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
     storage:localStorage,redirect:url=>window.location.assign(url),
     confirmResume:()=>{checkoutMessage('');return window.confirm(lang==='ar'?'توجد محاولة سابقة ببيانات مختلفة. هل تريدين متابعة الطلب السابق ببياناته الأصلية؟':'A previous checkout already exists with different details. Resume it with its original details?');},
     getTurnstileToken:()=>turnstileToken('0x4AAAAAAFroUm7gBp-V9_Ta'),
+    onProgress:updateCheckoutProgress,
     confirmed:order=>{
       // The adapter validates the COD receipt or the server's paid card status.
       // Keep the confirmation visible even if the local UI/cache cleanup fails.
