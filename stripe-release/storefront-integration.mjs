@@ -1,5 +1,5 @@
 // Invoked only by the generated, unpublished storefront candidate.
-import {stripeCheckoutClient} from './browser-client.mjs?v=checkout-retry-20261208';
+import {stripeCheckoutClient} from './browser-client.mjs?v=cod-recovery-20261208';
 export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,confirmResume,getTurnstileToken,onProgress=()=>{},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),endpoint='https://kandorty-stripe-release.aliyajan200011.workers.dev'}){
  const client=stripeCheckoutClient({endpoint,storage,net});
  async function submit(method,order){
@@ -21,12 +21,24 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
    // Obtain a fresh single-use Turnstile proof for each request.
    for(let attempt=1;attempt<=3;attempt++){
     try{
+     if(method==='startCod'&&attempt===1&&typeof client.recoverCod==='function'){
+      // Resume a matching pending attempt before creating anything.
+      // A missing intent is not a failure; continue through normal verification.
+      let recovered;
+      try{recovered=await client.recoverCod(request);}catch(error){if(error.message==='checkout_conflict')throw error;}
+      if(recovered)return recovered;
+     }
      report('verifying',attempt);
      const turnstileToken=await getTurnstileToken();
      if(!turnstileToken)throw new Error('anti_bot_required');
      report('submitting',attempt);
      return await client[method]({...request,turnstileToken});
     }catch(error){
+     if(method==='startCod'&&recoverable(error)&&typeof client.recoverCod==='function'){
+      let recovered;
+      try{report('recovering',attempt);recovered=await client.recoverCod(request);}catch(recoveryError){if(recoveryError.message==='checkout_conflict')throw recoveryError;}
+      if(recovered)return recovered;
+     }
      if(attempt===3||!recoverable(error))throw error;
      report('retrying',attempt+1);
      await wait(attempt===1?900:1800);
@@ -40,7 +52,7 @@ export function createStorefrontStripe({storage,net=fetch,redirect,confirmed,con
    // A confirmed conflict means this token is already bound on the server.
    // Replaying a matching request recovers that checkout, including its receipt.
    for(const saved of client.savedRequests(method==='start'?'card':'cod')){
-    try{return await send(saved);}catch(retryError){
+    try{return await send({...saved,expectedDeliveryFils:Math.round(order.deliveryFee*100)});}catch(retryError){
      if(retryError.message!=='checkout_conflict')throw retryError;
     }
    }
