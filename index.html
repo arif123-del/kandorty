@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="checkout-onload-2026-12-08-v18">
+<meta name="kandorty-build" content="product-photo-edge-to-edge-2026-12-08-v19">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -2411,8 +2411,9 @@ html.kd-product-open body{
 #productModal .kd-related-price{font-size:15px;font-weight:700;color:var(--red)}
 #productModal .kd-related-price del{font-size:11px;font-weight:400;color:#71666a;margin-inline-start:4px}
 @media(max-width:700px){#productModal #kdRelatedGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-/* Fit the complete gallery and purchase panel in the first mobile viewport.
-   Natural image proportions are preserved; related products stay below. */
+/* Fit the gallery and purchase panel in the first mobile viewport.
+   Fill the full photo width without distortion; the full-screen viewer
+   preserves the original uncropped photograph. Related products stay below. */
 @media(max-width:700px){
   #productModal .modal-card{--kd-gallery-fit:max(80px,calc(100dvh - 300px))}
   #productModal #modalGallery:not(.kd-video-selected) .product-gallery-stage,
@@ -2420,8 +2421,11 @@ html.kd-product-open body{
     max-height:var(--kd-gallery-fit)!important;
   }
   #productModal #modalGallery:not(.kd-video-selected) #modalMainImage{
+    width:100%!important;
+    max-width:100%!important;
     max-height:var(--kd-gallery-fit)!important;
-    object-fit:contain!important;
+    object-fit:cover!important;
+    object-position:center center!important;
   }
   #productModal #modalGallery.kd-video-selected #modalProductVideo.show{
     object-fit:contain!important;
