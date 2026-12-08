@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="checkout-single-tap-2026-12-08-v14">
+<meta name="kandorty-build" content="checkout-recovery-2026-12-08-v15">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -5826,7 +5826,7 @@ let checkoutSubmitting=false;
 let checkoutRedirecting=false;
 let checkoutModulePromise;
 function loadCheckoutModule(){
-  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=checkout-retry-20261208').catch(error=>{checkoutModulePromise=null;throw error;});
+  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=cod-recovery-20261208').catch(error=>{checkoutModulePromise=null;throw error;});
   return checkoutModulePromise;
 }
 function warmCheckoutVerification(){
@@ -5835,7 +5835,7 @@ function warmCheckoutVerification(){
 function updateCheckoutProgress(phase,attempt){
   if(!checkoutSubmitting)return;
   const ar=lang==='ar';
-  const message=phase==='retrying'?(ar?'جارٍ إعادة المحاولة تلقائياً، يرجى الانتظار…':'Retrying automatically. Please wait…'):phase==='verifying'?(ar?'جارٍ التحقق الأمني…':'Checking security…'):(ar?'جارٍ تسجيل طلبك، لا تضغطي مرة أخرى…':'Registering your order. Please do not tap again…');
+  const message=phase==='recovering'?(ar?'جارٍ التحقق من تسجيل الطلب السابق…':'Checking whether your order was already registered…'):phase==='retrying'?(ar?'جارٍ إعادة المحاولة تلقائياً، يرجى الانتظار…':'Retrying automatically. Please wait…'):phase==='verifying'?(ar?'جارٍ التحقق الأمني…':'Checking security…'):(ar?'جارٍ تسجيل طلبك، لا تضغطي مرة أخرى…':'Registering your order. Please do not tap again…');
   checkoutMessage(message);
 }
 
@@ -5982,7 +5982,7 @@ async function submitCheckoutOrder(){
       checkoutMessage(message+(code?' ('+code+')':''),true);
       return;
     }
-    if(['inventory_not_configured','inventory_total_not_configured','insufficient_stock',
+    if(['inventory_not_configured','inventory_total_not_configured','invalid_stock','missing_product_version','insufficient_stock',
       'insufficient_variant_stock','variant_stock_inconsistent','variant_stock_not_configured',
       'invalid_variant','unavailable_product'].includes(msg)){
       checkoutMessage(lang==='ar'?'أحد منتجات السلة غير متاح بالكمية المطلوبة. راجعي السلة.':'A cart item is unavailable in the requested quantity. Please review your cart.',true);
@@ -6005,7 +6005,16 @@ async function submitCheckoutOrder(){
       checkoutMessage(lang==='ar'?'محاولات كثيرة. انتظري قليلاً ثم تحققي من طلباتك قبل المحاولة مجدداً.':'Too many requests. Wait briefly and check your orders before retrying.',true);
       return;
     }
-    checkoutMessage(lang==='ar'?'لم نتمكن من تأكيد نتيجة الطلب. تحققي من طلباتك أو أعيدي المحاولة بنفس البيانات.':'We could not confirm the order result. Check My Orders or retry with the same details.',true);
+    const reference=/^[a-z][a-z0-9_]{2,75}$/.test(msg)?msg:
+      error?.name==='QuotaExceededError'?'checkout_storage_full':
+      error?.name==='SecurityError'?'checkout_storage_blocked':
+      error?.name==='SyntaxError'?'checkout_data_invalid':
+      error?.name==='TypeError'?'checkout_client_error':'checkout_unknown_error';
+    if(['checkout_storage_full','checkout_storage_blocked'].includes(reference)){
+      checkoutMessage((lang==='ar'?'تعذر حفظ بيانات الطلب في المتصفح. افتحي الموقع في Chrome مع السماح بالتخزين، وتحققي من طلباتك قبل إعادة المحاولة.':'The browser could not store checkout data. Open the site in Chrome with storage enabled, and check My Orders before retrying.')+' ('+reference+')',true);
+      return;
+    }
+    checkoutMessage((lang==='ar'?'لم نتمكن من تأكيد نتيجة الطلب. تحققي من طلباتك أو أعيدي المحاولة بنفس البيانات.':'We could not confirm the order result. Check My Orders or retry with the same details.')+' ('+reference+')',true);
   }finally{
     checkoutSubmitting=false;
     if(confirmBtn){
@@ -6085,7 +6094,22 @@ async function copyConfirmedOrderCode(){
 let secureStripePromise;
 function secureStripeFlow(){
   if(!secureStripePromise)secureStripePromise=loadCheckoutModule().then(({createStorefrontStripe,turnstileToken})=>createStorefrontStripe({
-    storage:localStorage,redirect:url=>window.location.assign(url),
+    storage:{
+      getItem:key=>localStorage.getItem(key),
+      removeItem:key=>localStorage.removeItem(key),
+      setItem:(key,value)=>{
+        try{localStorage.setItem(key,value);}
+        catch(error){
+          if(error?.name!=='QuotaExceededError'&&error?.code!==22&&error?.code!==1014)throw error;
+          // Remove only reconstructible catalog caches, never carts, order
+          // credentials, customer data or a pending checkout token.
+          for(const cache of [DB_KEY,typeof CATEGORY_CACHE_KEY==='string'?CATEGORY_CACHE_KEY:'']){
+            if(cache)try{localStorage.removeItem(cache);}catch(_){}
+          }
+          try{localStorage.setItem(key,value);}catch(_){throw new Error('checkout_storage_full');}
+        }
+      }
+    },redirect:url=>window.location.assign(url),
     confirmResume:()=>{checkoutMessage('');return window.confirm(lang==='ar'?'توجد محاولة سابقة ببيانات مختلفة. هل تريدين متابعة الطلب السابق ببياناته الأصلية؟':'A previous checkout already exists with different details. Resume it with its original details?');},
     getTurnstileToken:()=>turnstileToken('0x4AAAAAAFroUm7gBp-V9_Ta'),
     onProgress:updateCheckoutProgress,
