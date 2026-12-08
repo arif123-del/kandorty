@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" crossorigin>
 <link rel="dns-prefetch" href="//res.cloudinary.com">
 <title>Kandorty Online | مخاوير إماراتية</title>
-<meta name="kandorty-build" content="checkout-recovery-2026-12-08-v15">
+<meta name="kandorty-build" content="checkout-ready-2026-12-08-v16">
 <meta name="description" content="Kandorty متجر مخاوير نسائية ومخاوير لبنوتات في الإمارات">
 <style>
 :root{--red:#b40018;--black:#111;--white:#fff;--soft:#fff5f6;--line:#eadfe1;--muted:#71666a}
@@ -5824,9 +5824,10 @@ $('checkoutOpenBtn').onclick=()=>{
 }
 let checkoutSubmitting=false;
 let checkoutRedirecting=false;
+let checkoutPhase='prepare';
 let checkoutModulePromise;
 function loadCheckoutModule(){
-  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=cod-recovery-20261208').catch(error=>{checkoutModulePromise=null;throw error;});
+  if(!checkoutModulePromise)checkoutModulePromise=import('./stripe-release/storefront-integration.mjs?v=checkout-ready-20261208').catch(error=>{checkoutModulePromise=null;console.warn('Checkout module load failed:',error);throw new Error('checkout_module_unavailable');});
   return checkoutModulePromise;
 }
 function warmCheckoutVerification(){
@@ -5834,6 +5835,7 @@ function warmCheckoutVerification(){
 }
 function updateCheckoutProgress(phase,attempt){
   if(!checkoutSubmitting)return;
+  checkoutPhase=phase;
   const ar=lang==='ar';
   const message=phase==='recovering'?(ar?'جارٍ التحقق من تسجيل الطلب السابق…':'Checking whether your order was already registered…'):phase==='retrying'?(ar?'جارٍ إعادة المحاولة تلقائياً، يرجى الانتظار…':'Retrying automatically. Please wait…'):phase==='verifying'?(ar?'جارٍ التحقق الأمني…':'Checking security…'):(ar?'جارٍ تسجيل طلبك، لا تضغطي مرة أخرى…':'Registering your order. Please do not tap again…');
   checkoutMessage(message);
@@ -5906,6 +5908,7 @@ async function submitCheckoutOrder(){
 
   const confirmBtn=$('confirmOrderBtn');
   checkoutSubmitting=true;
+  checkoutPhase='prepare';
   if(confirmBtn){
     confirmBtn.disabled=true;
     confirmBtn.textContent=lang==='ar'?'جارٍ تأكيد الطلب...':'Confirming order...';
@@ -5918,9 +5921,8 @@ async function submitCheckoutOrder(){
   const total=subtotal+deliveryFee;
   const verifiedPhone=customerAuthUser?.phoneNumber||'';
   const order={
-    id:'KD-'+Date.now().toString().slice(-8),
+    // The secure server alone issues the real order number and edit token.
     createdAt:new Date().toISOString(),
-    editToken:createOrderEditToken(),
     ...(customerAuthUser&&verifiedPhone?{customerUid:customerAuthUser.uid,authPhone:verifiedPhone}:{}),
     customer:{
       name:$('customerName').value.trim(),
@@ -5955,9 +5957,12 @@ async function submitCheckoutOrder(){
     saveCustomerProfileToCloud().catch(error=>console.warn('Cloud profile save skipped:',error));
   }
 
+    checkoutPhase='module';
+    const flow=await secureStripeFlow();
+    checkoutPhase='verification';
     if(order.payment==='card'){
       checkoutMessage(lang==='ar'?'جارٍ فتح صفحة الدفع الآمن...':'Opening secure payment page...');
-      const result=await (await secureStripeFlow()).start(order);
+      const result=await flow.start(order);
       if(result?.redirecting){
         checkoutRedirecting=true;
         checkoutMessage(lang==='ar'?'جارٍ الانتقال إلى صفحة الدفع…':'Opening payment page…');
@@ -5965,7 +5970,7 @@ async function submitCheckoutOrder(){
       return;
     }
 
-    await (await secureStripeFlow()).startCod(order);
+    await flow.startCod(order);
   }catch(error){
     console.error('Order submit error:',error);
     const msg=error?.message||'';
@@ -6009,12 +6014,21 @@ async function submitCheckoutOrder(){
       error?.name==='QuotaExceededError'?'checkout_storage_full':
       error?.name==='SecurityError'?'checkout_storage_blocked':
       error?.name==='SyntaxError'?'checkout_data_invalid':
-      error?.name==='TypeError'?'checkout_client_error':'checkout_unknown_error';
+      error?.name==='TypeError'?'checkout_type_error':
+      error?.name==='ReferenceError'?'checkout_reference_error':
+      error?.name==='NotSupportedError'?'checkout_not_supported':
+      error?.name==='InvalidStateError'?'checkout_invalid_state':
+      error?.name==='AbortError'?'checkout_aborted':
+      'checkout_'+checkoutPhase+'_error';
     if(['checkout_storage_full','checkout_storage_blocked'].includes(reference)){
       checkoutMessage((lang==='ar'?'تعذر حفظ بيانات الطلب في المتصفح. افتحي الموقع في Chrome مع السماح بالتخزين، وتحققي من طلباتك قبل إعادة المحاولة.':'The browser could not store checkout data. Open the site in Chrome with storage enabled, and check My Orders before retrying.')+' ('+reference+')',true);
       return;
     }
-    checkoutMessage((lang==='ar'?'لم نتمكن من تأكيد نتيجة الطلب. تحققي من طلباتك أو أعيدي المحاولة بنفس البيانات.':'We could not confirm the order result. Check My Orders or retry with the same details.')+' ('+reference+')',true);
+    if(reference==='checkout_module_unavailable'){
+      checkoutMessage((lang==='ar'?'تعذر تحميل خدمة الطلب. حدّثي الصفحة دون حذف بيانات المتصفح، ثم حاولي مرة أخرى.':'Checkout service could not load. Reload without clearing browser data, then retry.')+' ('+reference+')',true);
+      return;
+    }
+    checkoutMessage((lang==='ar'?'لم نتمكن من تأكيد نتيجة الطلب. تحققي من طلباتك أو أعيدي المحاولة بنفس البيانات.':'We could not confirm the order result. Check My Orders or retry with the same details.')+' ('+reference+' / '+checkoutPhase+')',true);
   }finally{
     checkoutSubmitting=false;
     if(confirmBtn){
@@ -6114,6 +6128,7 @@ function secureStripeFlow(){
     getTurnstileToken:()=>turnstileToken('0x4AAAAAAFroUm7gBp-V9_Ta'),
     onProgress:updateCheckoutProgress,
     confirmed:order=>{
+      checkoutPhase='confirmed';
       // The adapter validates the COD receipt or the server's paid card status.
       // Keep the confirmation visible even if the local UI/cache cleanup fails.
       showOrderConfirmation(order);
